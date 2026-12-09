@@ -35,6 +35,9 @@ class ReadabilityService : Service() {
     private lateinit var extractor: ArticleExtractor
     private lateinit var bridge: MediaControllerBridge
 
+    /** 失敗通知（T7）。遅延生成でセッションごとの二重生成を回避（PR #8 レビュー P3）。 */
+    private val failureNotifier by lazy { FailureNotifier(this) }
+
     /** 連続共有の世代。古いパイプライン/コールバックを無視するために使う。 */
     private var generation = 0
     private var pipelineJob: Job? = null
@@ -116,7 +119,7 @@ class ReadabilityService : Service() {
         val gen = ++generation
         pipelineJob?.cancel()
         tts.stop() // 旧セッションの読み上げ中止（キューもクリア）
-        FailureNotifier(this).clear() // 再試行起点でも失敗通知は残さない
+        failureNotifier.clear() // 再試行起点でも失敗通知は残さない
         chunks = emptyList()
         resumeIndex = 0
         endedSinceResume = 0
@@ -281,7 +284,7 @@ class ReadabilityService : Service() {
                 " status=${failure.statusCode}",
         )
         finishSession()
-        FailureNotifier(this).notifyFailure(failure)
+        failureNotifier.notifyFailure(failure)
     }
 
     override fun onDestroy() {
