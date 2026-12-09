@@ -59,6 +59,30 @@ class UrlValidatorTest {
     }
 
     @Test
+    fun rejectsWhitespaceAndControlCharsInWholeUrl() {
+        // 空白・制御文字は host 以外の位置でも reject（パス/クエリへの改行混入によるログ偽化を防ぐ）
+        invalid("https://example.com/a b", InvalidUrlReason.MALFORMED) // パス内空白
+        invalid("https://example.com/\u000aPATH", InvalidUrlReason.MALFORMED) // パス内改行
+        invalid("https://example.com/?q=\u0000", InvalidUrlReason.MALFORMED) // クエリ内 NUL
+    }
+
+    @Test
+    fun reportsNotHttpBeforeTooLong() {
+        // 長い非 http スキームは TOO_LONG ではなく NOT_HTTP として報告する（エラー精度）
+        invalid("ftp://example.com/" + "a".repeat(UrlValidator.MAX_URL_LENGTH), InvalidUrlReason.NOT_HTTP)
+        invalid("これ読んで" + "あ".repeat(UrlValidator.MAX_URL_LENGTH), InvalidUrlReason.NOT_HTTP)
+    }
+
+    @Test
+    fun exposesHostNameOnValid() {
+        fun host(input: String) =
+            (UrlValidator.validate(input) as UrlValidation.Valid).host
+        assertEquals("example.com", host("https://example.com/"))
+        assertEquals("example.com", host("https://user@example.com:8443/p?q=1"))
+        assertEquals("例え.jp", host("https://例え.jp/"))
+    }
+
+    @Test
     fun rejectsTooLongUrlAtBoundary() {
         val base = "https://example.com/"
         val exactMax = base + "a".repeat(UrlValidator.MAX_URL_LENGTH - base.length)

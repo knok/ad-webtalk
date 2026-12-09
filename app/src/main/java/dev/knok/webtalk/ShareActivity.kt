@@ -10,7 +10,7 @@ import android.widget.TextView
  * 共有エントリポイント: 他アプリから共有された URL（ACTION_SEND / ACTION_VIEW）を受け取り検証する。
  *
  * 有効な URL は T6/T7 で読み上げサービス＋プレイヤー画面へ引き継ぐ（現在はログ＋finish のみ）。
- * 無効な URL はエラー状態を表示し、サイレント丢弃しない（Q11）。
+ * 無効な URL はエラー状態を表示し、黙って破棄しない（Q11）。
  */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,8 +18,10 @@ class ShareActivity : Activity() {
         val raw = sharedText(intent)
         when (val result = UrlValidator.validate(raw ?: "")) {
             is UrlValidation.Valid -> {
-                // T6/T7: ReadabilityService 起動とプレイヤー画面表示に差し替え予定
-                Log.i(TAG, "URL accepted: ${result.url}")
+                // T6/T7: ReadabilityService 起動とプレイヤー画面表示に差し替え予定。
+                // プライバシー方針（全部ローカル）に合わせ、URL 全文ではなく host のみログする
+                // （クエリの追跡トークン等を logcat に残さない）。
+                Log.i(TAG, "URL accepted: ${result.host}")
                 finish()
             }
             is UrlValidation.Invalid -> showError(result.reason)
