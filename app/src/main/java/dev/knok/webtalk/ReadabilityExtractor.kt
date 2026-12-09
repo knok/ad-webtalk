@@ -45,12 +45,20 @@ class ReadabilityExtractor(private val context: Context) : ArticleExtractor {
                 cont.invokeOnCancellation { handler.removeCallbacks(timeout) }
                 handler.postDelayed(timeout, TIMEOUT_MS)
 
-                page.webView.evaluateJavascript(script, object : ValueCallback<String> {
-                    override fun onReceiveValue(value: String) {
+                page.webView.evaluateJavascript(script, object : ValueCallback<String?> {
+                    override fun onReceiveValue(value: String?) {
+                        if (value == null) {
+                            // 注入失敗（スクリプトのコンパイルエラー等）: タイムアウトを待たず即時失敗
+                            handler.removeCallbacks(timeout)
+                            complete(
+                                ExtractResult.Failure(ExtractFailureReason.SCRIPT_ERROR)
+                            )
+                            return
+                        }
                         page.webView.evaluateJavascript(
                             PARSE_SCRIPT,
-                            object : ValueCallback<String> {
-                                override fun onReceiveValue(raw: String) {
+                            object : ValueCallback<String?> {
+                                override fun onReceiveValue(raw: String?) {
                                     handler.removeCallbacks(timeout)
                                     complete(parse(raw))
                                 }
