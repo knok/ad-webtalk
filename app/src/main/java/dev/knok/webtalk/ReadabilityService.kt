@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 
 /**
@@ -33,6 +34,9 @@ class ReadabilityService : Service() {
     private lateinit var loader: ArticleLoader
     private lateinit var extractor: ArticleExtractor
     private lateinit var bridge: MediaControllerBridge
+
+    /** 失敗通知（T7）。遅延生成でセッションごとの二重生成を回避（PR #8 レビュー P3）。 */
+    private val failureNotifier by lazy { FailureNotifier(this) }
 
     /** 連続共有の世代。古いパイプライン/コールバックを無視するために使う。 */
     private var generation = 0
@@ -94,7 +98,7 @@ class ReadabilityService : Service() {
             initCont?.resume(success)
             initCont = null
         }
-        tts.onUtteranceEnd = { utteranceId, _ -> onUtteranceEnd(utteranceId) }
+        tts.onUtteranceEnd = { utteranceId, success -> onUtteranceEnd(utteranceId, success) }
         tts.initialize()
     }
 
@@ -115,6 +119,7 @@ class ReadabilityService : Service() {
         val gen = ++generation
         pipelineJob?.cancel()
         tts.stop() // 旧セッションの読み上げ中止（キューもクリア）
+        failureNotifier.clear() // 再試行起点でも失敗通知は残さない
         chunks = emptyList()
         resumeIndex = 0
         endedSinceResume = 0
@@ -131,7 +136,13 @@ class ReadabilityService : Service() {
             try {
                 val loaded: LoadedArticle = when (val result = loader.load(url)) {
                     is LoadResult.Failure -> {
-                        failAndStop("load", result.reason.name)
+                        failAndStop(
+                            SessionFailure(
+                                FailureMessages.fromLoad(result.reason),
+                                result.statusCode,
+                                url,
+                            ),
+                        )
                         return@launch
                     }
 
@@ -140,19 +151,23 @@ class ReadabilityService : Service() {
                 page = loaded
                 when (val extracted = extractor.extract(loaded)) {
                     is ExtractResult.Failure -> {
-                        failAndStop("extract", extracted.reason.name)
+                        failAndStop(
+                            SessionFailure(FailureMessages.fromExtract(extracted.reason), url = url),
+                        )
                         return@launch
                     }
 
                     is ExtractResult.Success -> {
+                        // 構造化ログ（registry）: 抽出文字数。host のみで URL 全文は出さない
+                        Log.i(TAG, "抽出完了: host=${UrlValidator.hostOf(url)} chars=${extracted.text.length}")
                         bridge.showPlaying(extracted.title)
                         if (!awaitTtsReady()) {
-                            failAndStop("tts", "INIT_FAILED")
+                            failAndStop(SessionFailure(FailureKind.TTS_UNAVAILABLE, url = url))
                             return@launch
                         }
                         val prepared = Chunker.chunk(extracted.text)
                         if (prepared.isEmpty()) {
-                            failAndStop("chunk", "EMPTY_TEXT")
+                            failAndStop(SessionFailure(FailureKind.EXTRACTION_EMPTY, url = url))
                             return@launch
                         }
                         if (paused) {
@@ -165,6 +180,13 @@ class ReadabilityService : Service() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e // キャンセルは失敗ではない（連続共有の世代断など）
+            } catch (e: Exception) {
+                // service 境界の catch-all（registry: 未分類エラー→失敗通知）。具体例外は名前空間を残す。
+                // 種別のみログ（例外メッセージはページ内容を含むため出さない — PII 防止）
+                Log.w(TAG, "未分類エラー: ${e.javaClass.simpleName}")
+                failAndStop(SessionFailure(FailureKind.UNCLASSIFIED, url = url))
             } finally {
                 // 抽出完了・失敗・キャンセルのいずれでも main thread で WebView を破棄（決定 #12）。
                 // TTS は WebView と独立して別スレッドで完走する。
@@ -173,7 +195,7 @@ class ReadabilityService : Service() {
         }
     }
 
-    /** chunks[from..] を TTS キューに积んで読み上げ開始する。 */
+    /** chunks[from..] を TTS キューに積んで読み上げ開始する。 */
     private fun startSpeaking(gen: Int, from: Int) {
         resumeIndex = from
         endedSinceResume = 0
@@ -197,10 +219,15 @@ class ReadabilityService : Service() {
      * チャンク終了。全チャンク終了で読み上げ終了 → サービス終了。
      * 自然エラーも終了として数える（壊れたチャンクを飛ばしてハングを防ぐ）。
      */
-    private fun onUtteranceEnd(utteranceId: String) {
+    private fun onUtteranceEnd(utteranceId: String, success: Boolean) {
         // 旧世代のコールバック、および stop() キャンセル後の遅延通知（一時停止後）は無視する
         if (!utteranceId.startsWith("chunk-$generation-")) return
         if (!sessionActive || paused) return
+        if (!success) {
+            // TtsSynthError: 該当チャンクをスキップ＋ログ（1回再試行は TODOS —
+            // キュー順序を保つ再試行設計が未確定のため v1 はスキップ）
+            Log.w(TAG, "チャンクスキップ: index=${utteranceId.substringAfterLast('-')}")
+        }
         endedSinceResume++
         if (resumeIndex + endedSinceResume >= chunks.size) {
             Log.i(TAG, "読み上げ完了: ${chunks.size} チャンク")
@@ -245,10 +272,19 @@ class ReadabilityService : Service() {
         stopSelf()
     }
 
-    private fun failAndStop(stage: String, reason: String) {
-        // T7: FailureNotifier（画面＋通知）へ差し替え予定。ここは v1 ではログ＋静かな終了。
-        Log.w(TAG, "セッション失敗: stage=$stage reason=$reason")
+    /**
+     * セッション失敗の終了処理: 再生通知を除去し、失敗通知1本を投稿して停止する
+     * （CEO スコープ #8「バックグラウンドでの失敗は通知1本で報告」）。
+     */
+    private fun failAndStop(failure: SessionFailure) {
+        // registry の log 項目: 種別/host/status（URL 全文は出さない — プライバシー方針）
+        Log.w(
+            TAG,
+            "セッション失敗: kind=${failure.kind} host=${UrlValidator.hostOf(failure.url)}" +
+                " status=${failure.statusCode}",
+        )
         finishSession()
+        failureNotifier.notifyFailure(failure)
     }
 
     override fun onDestroy() {

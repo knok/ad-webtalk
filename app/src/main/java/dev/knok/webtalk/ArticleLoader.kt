@@ -14,7 +14,9 @@ class LoadedArticle(val webView: WebView, val finalUrl: String)
 /** 読み込み結果。失敗時は WebView は既に破棄済み。 */
 sealed interface LoadResult {
     data class Success(val page: LoadedArticle) : LoadResult
-    data class Failure(val reason: LoadFailureReason) : LoadResult
+
+    /** [statusCode] は HTTP_ERROR 時の HTTP ステータス（他は null。失敗通知の文言用に保持）。 */
+    data class Failure(val reason: LoadFailureReason, val statusCode: Int? = null) : LoadResult
 }
 
 /**
