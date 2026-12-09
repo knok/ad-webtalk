@@ -143,6 +143,11 @@ class MediaControllerBridge(
             )
             .setOnAudioFocusChangeListener { change ->
                 when (change) {
+                    // 一時的・恒常の喪失とも「喪失」として呼び出し側へ通知（自動ポーズ）。
+                    // 一時的喪失は GAIN での自動再開を想定、恒常喪失（AUDIOFOCUS_LOSS）は
+                    // 回復を想定しないが、ポーズ状態のままとしてユーザー再開を待つ。
+                    // LOSS_TRANSIENT_CAN_DUCK は未処理（音量ダッキングはエンジン依存、v1 は再生継続）。
+                    AudioManager.AUDIOFOCUS_LOSS,
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> callbacks.onAudioFocusLost()
                     AudioManager.AUDIOFOCUS_GAIN -> callbacks.onAudioFocusGained()
                 }

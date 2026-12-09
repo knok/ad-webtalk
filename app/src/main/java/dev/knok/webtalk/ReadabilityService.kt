@@ -51,6 +51,13 @@ class ReadabilityService : Service() {
     /** 一時停止中か（フォーカス回復時の再開判断にも使う）。 */
     private var paused = false
 
+    /** オーディオフォーカス喪失による一時停止なら true。
+     *  自動再開するのはこの種のみ（ユーザーの手動一時停止は回復しても再開しない — PR #6 レビュー P2）。 */
+    private var pausedByFocusLoss = false
+
+    /** 読み上げ開始（バースト）ごとにインクリメント。utteranceId に含め enqueue 単位で一意にする。 */
+    private var speakAttempt = 0
+
     /** 読み込み中の一時停止で保留されたチャンク（再生ボタンで開始）。 */
     private var pendingChunks: List<String>? = null
 
@@ -71,11 +78,13 @@ class ReadabilityService : Service() {
                 override fun onPauseRequested() = pause()
 
                 override fun onAudioFocusLost() {
-                    if (sessionActive && !paused) pause()
+                    // 一時的/恒常の喪失とも自動ポーズ。自動再開フラグは喪失起点のときだけ。
+                    if (sessionActive && !paused) pause(byFocusLoss = true)
                 }
 
                 override fun onAudioFocusGained() {
-                    if (sessionActive && paused) play()
+                    // フォーカス喪失起点の一時停止のみ自動再開（ユーザーの手動一時停止は尊重 — PR #6 レビュー P2）
+                    if (sessionActive && paused && pausedByFocusLoss) play()
                 }
             },
         )
@@ -110,6 +119,8 @@ class ReadabilityService : Service() {
         resumeIndex = 0
         endedSinceResume = 0
         paused = false
+        pausedByFocusLoss = false
+        speakAttempt = 0
         pendingChunks = null
         sessionActive = true
         bridge.showLoading()
@@ -166,8 +177,9 @@ class ReadabilityService : Service() {
     private fun startSpeaking(gen: Int, from: Int) {
         resumeIndex = from
         endedSinceResume = 0
+        speakAttempt++
         for (index in from until chunks.size) {
-            tts.speak(chunks[index], utteranceId(gen, index))
+            tts.speak(chunks[index], utteranceId(gen, speakAttempt, index))
         }
         Log.i(TAG, "読み上げ開始: ${chunks.size - from} チャンク（$from から）")
     }
@@ -199,6 +211,7 @@ class ReadabilityService : Service() {
     private fun play() {
         if (!sessionActive) return
         paused = false
+        pausedByFocusLoss = false
         val pending = pendingChunks
         when {
             pending != null -> {
@@ -212,10 +225,11 @@ class ReadabilityService : Service() {
         bridge.setPlaying(true)
     }
 
-    private fun pause() {
+    private fun pause(byFocusLoss: Boolean = false) {
         if (!sessionActive) return
         // TextToSpeech に pause が無いため stop 実装。中断チャンクは再開時に先頭から読み直す。
         paused = true
+        pausedByFocusLoss = byFocusLoss
         resumeIndex += endedSinceResume
         endedSinceResume = 0
         pendingChunks = null // 保留分は破棄（再生で最初から）
@@ -250,7 +264,8 @@ class ReadabilityService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun utteranceId(gen: Int, index: Int) = "chunk-$gen-$index"
+    /** attempt を含むため enqueue 単位で一意（再開時の同一チャンク再送が重複判定されない — PR #6 レビュー P3）。 */
+    private fun utteranceId(gen: Int, attempt: Int, index: Int) = "chunk-$gen-$attempt-$index"
 
     companion object {
         private const val TAG = "WebtalkService"
