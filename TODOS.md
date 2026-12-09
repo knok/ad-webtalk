@@ -30,7 +30,7 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 
 - **What**: 読み上げエンジンの選択・品質比較UI
 - **Why**: v1 は OS 標準エンジン頼み（grilling Q2 決定）。品質がエンジン依存
-- **Pros**: 声音の質をユーザーが選べる / **Cons**: エンジン差異のテスト面拡大
+- **Pros**: 音声の質をユーザーが選べる / **Cons**: エンジン差異のテスト面拡大
 - **Effort**: human S / CC S / **Priority**: P3
 
 ## UI 目視チェック（Eミュレ）
@@ -47,3 +47,27 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **Pros**: 再聴きの不便さが消える / **Cons**: 文単位の逐次キュー管理と文間 TTS ラウンドトリップ（遅延）のトレードオフ
 - **Context**: ReadabilityService の pause()/startSpeaking()。開始点は T6
 - **Effort**: human M / CC M / **Priority**: P2
+
+## registry 部分項目: SSL エラー区別と TTS 合成リトライ
+
+- **What**: ローダーで SSL エラーを区別する（現行は IO_ERROR に混在）。TTS 合成失敗時の 1 回リトライ（現行はスキップ＋ログ）
+- **Why**: PLAN Section 2 の registry が SslError / TtsSynthError（1回再試行→スキップ）を個別名指し。T7 で他を実装し、この2つは延期
+- **Pros**: registry 完備 / **Cons**: SslError はメインフレーム判定にリダイレクト追跡が必要。synth リトライはキュー順序保全の設計課題あり
+- **Context**: HeadlessWebViewLoader.onReceivedSslError（デフォルト=cancel → IO_ERROR 混在）。ReadabilityService.onUtteranceEnd。開始点は T7
+- **Effort**: human M / CC M / **Priority**: P3
+
+## エラーページ検出マーカーの WebView 更新追従
+
+- **What**: probeErrorPage のマーカー（「Upside down Android」コメント＋エラー画像 base64 先頭）は WebView 内蔵エラーページの構造依存。OS/WebView 更新で無効化する可能性
+- **Why**: T7 で導入。無効化されるとエラーページ文面が本文として読み上げられる（前回帰る）
+- **Pros**: ロケール非依存で判定できる / **Cons**: 内部構造依存なので更新時の監視が必要
+- **Context**: HeadlessWebViewLoader.probeErrorPage。Eミュレ API35 の WebView 124 で実測したマーカー
+- **Effort**: human S / CC S / **Priority**: P3
+
+## 実機（Pixel 9 Fold）でのハッピーパス E2E
+
+- **What**: 実記事の読み上げ E2E（抽出精度・再生・速度）を実機で検証
+- **Why**: Eミュレ API35 で WebView のネットワークが不安定（ERR_CACHE_MISS 異常ケース→エラーページコミット）。T7 の失敗経路 E2E は成立したが、ハッピーパスは未検証
+- **Pros**: 実機のネットワークスタックは本番と同一 / **Cons**: 実機接続が要る
+- **Context**: T9（Nano フォールバック）実機確認と兼ねる。Readability.js の日本語精度もここで実測
+- **Effort**: human M / CC S / **Priority**: P2

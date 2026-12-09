@@ -57,7 +57,16 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
                     ) {
                         val loadedUrl = finalUrl
                         if (loadedUrl != null) {
-                            finish(LoadResult.Success(LoadedArticle(webView, loadedUrl)))
+                            // WebView 内蔵エラーページの検出: 読み込み失敗時にエラーページ DOM が
+                            // 文書としてコミットされる異常ケース（ERR_CACHE_MISS 等）があり、
+                            // 検出しないとエラーページの文面が本文として読み上げられる。
+                            probeErrorPage(webView) { isError ->
+                                if (isError) {
+                                    finish(LoadResult.Failure(LoadFailureReason.IO_ERROR))
+                                } else {
+                                    finish(LoadResult.Success(LoadedArticle(webView, loadedUrl)))
+                                }
+                            }
                         } else {
                             finish(LoadResult.Failure(LoadFailureReason.IO_ERROR))
                         }
@@ -111,8 +120,9 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
                     // メインフレームのネットワーク層エラー（接続拒否/DNS 等）は IO_ERROR。
                     // サーバの 4xx/5xx は onReceivedHttpError 側で HTTP_ERROR として扱う。
                     if (request.isForMainFrame) {
-                        // ERR_CACHE_MISS は WebView の既知の誤発火（実読込は継続する）。
-                        // 無視しても実際に失敗するなら network-idle 判定側が TIMEOUT に落ちる。
+                        // ERR_CACHE_MISS は誤発火（実読込は継続する）な場合と、読み込みが
+                        // 失敗してエラーページがコミットされる異常ケースがある。後者は
+                        // settle 時の probeErrorPage が IO_ERROR に落とすため、ここでは無視する。
                         if (error.description == "net::ERR_CACHE_MISS") return
                         // プライバシー方針: URL 全文ではなく host のみログする
                         Log.w(TAG, "load error: code=${error.errorCode} desc=${error.description} host=${UrlValidator.hostOf(request.url.toString())}")
@@ -125,8 +135,15 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
                     request: WebResourceRequest,
                     errorResponse: WebResourceResponse,
                 ) {
+                    // WebView 内蔵エラーページの検出は settle 時（probeErrorPage）で行う。
                     if (request.isForMainFrame) {
-                        finish(LoadResult.Failure(LoadFailureReason.HTTP_ERROR))
+                        // ステータスコードは失敗通知の文言用（「ページが開けません（404）」）
+                        finish(
+                            LoadResult.Failure(
+                                LoadFailureReason.HTTP_ERROR,
+                                errorResponse.statusCode,
+                            ),
+                        )
                     }
                 }
             }
@@ -150,6 +167,25 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
         settings.javaScriptEnabled = true // T4 の Readability.js に必要
         settings.domStorageEnabled = true
         settings.safeBrowsingEnabled = true
+    }
+
+    /**
+     * 文書が WebView 内蔵エラーページかを判定する（非同期・main thread）。
+     *
+     * マーカーはロケール非依存: 「Upside down Android」HTML コメントと、エラー画像の
+     * base64 先頭（PNG IHDR・50x26）。WebView の内蔵ページ構造に依存するため、
+     * OS/WebView 更新で無効化する可能性あり（TODOS 参照）。
+     */
+    private fun probeErrorPage(webView: WebView, onResult: (Boolean) -> Unit) {
+        val script =
+            "var h=document.documentElement?document.documentElement.outerHTML:'';" +
+                "(h.indexOf('Upside down Android')>=0" +
+                "||h.indexOf('iVBORw0KGgoAAAANSUhEUgAAADIAAAAa')>=0)"
+        // WebView 破棄後はコールバックが呼ばれないことがあるため、呼べない場合は
+        // タイムアウト（TIMEOUT）のセーフティネットが拾う。
+        webView.evaluateJavascript(script) { result ->
+            onResult(result?.contains("true") == true)
+        }
     }
 
     private fun destroyWebView(webView: WebView) {
