@@ -1,0 +1,12 @@
+# Third-party components
+
+## Readability.js (vendored)
+
+- Source: https://github.com/mozilla/readability (npm: @mozilla/readability)
+- Version: 0.6.0 (main branch, retrieved 2026-12-08)
+- Vendored file: `app/src/main/assets/readability.js` (unmodified)
+- License: Apache License 2.0 — full text in `licenses/Readability-Apache-2.0.txt`,
+  copyright header retained in the vendored file
+- Copyright (c) 2010 Arc90 Inc and other contributors
+- Usage: injected into a headless WebView by `ReadabilityExtractor` to extract
+  article body text (ADR 0001)
