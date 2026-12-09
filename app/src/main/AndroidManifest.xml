@@ -41,6 +41,12 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+        <!-- 読み上げフォアグラウンドサービス（T6）。type=mediaPlayback は Android 14+ で
+             FOREGROUND_SERVICE_MEDIA_PLAYBACK 許可が必要（上で宣言済み） -->
+        <service
+            android:name=".ReadabilityService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 
 </manifest>
