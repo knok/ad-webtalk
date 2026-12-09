@@ -3,13 +3,12 @@ package dev.knok.webtalk
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import android.widget.TextView
 
 /**
  * 共有エントリポイント: 他アプリから共有された URL（ACTION_SEND / ACTION_VIEW）を受け取り検証する。
  *
- * 有効な URL は T6/T7 で読み上げサービス＋プレイヤー画面へ引き継ぐ（現在はログ＋finish のみ）。
+ * 有効な URL は [ReadabilityService]（読み上げフォアグラウンドサービス）へ引き継ぐ。
  * 無効な URL はエラー状態を表示し、黙って破棄しない（Q11）。
  */
 class ShareActivity : Activity() {
@@ -18,10 +17,14 @@ class ShareActivity : Activity() {
         val raw = sharedText(intent)
         when (val result = UrlValidator.validate(raw ?: "")) {
             is UrlValidation.Valid -> {
-                // T6/T7: ReadabilityService 起動とプレイヤー画面表示に差し替え予定。
-                // プライバシー方針（全部ローカル）に合わせ、URL 全文ではなく host のみログする
-                // （クエリの追跡トークン等を logcat に残さない）。
-                Log.i(TAG, "URL accepted: ${result.host}")
+                // M1 縦スライス: 検証済み URL を読み上げサービスへ引き継ぐ。
+                // ShareActivity は表示中なので startForegroundService は Android 12+ でも許可される
+                // （framework API、minSdk 26 で充足）。
+                startForegroundService(
+                    Intent(this, ReadabilityService::class.java).apply {
+                        putExtra(ReadabilityService.EXTRA_URL, result.url)
+                    },
+                )
                 finish()
             }
             is UrlValidation.Invalid -> showError(result.reason)
@@ -49,9 +52,5 @@ class ShareActivity : Activity() {
             setPadding(48, 48, 48, 48)
         }
         setContentView(view)
-    }
-
-    companion object {
-        private const val TAG = "WebtalkShare"
     }
 }
