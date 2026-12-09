@@ -40,3 +40,10 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **Pros**: 視覚的回帰の早期検出 / **Cons**: なし
 - **Context**: Section 11 スキップの記録は Review record 参照
 - **Effort**: human S / CC S / **Priority**: P2
+## 読み上げ一時停止の文粒度復帰
+
+- **What**: 一時停止/再開をチャンク（最大 4000 字）ではなく文粒度で復帰する
+- **Why**: TextToSpeech に pause API が無いため現行は stop 実装。再開時に中断チャンクを先頭から読み直す
+- **Pros**: 再聴きの不便さが消える / **Cons**: 文単位の逐次キュー管理と文間 TTS ラウンドトリップ（遅延）のトレードオフ
+- **Context**: ReadabilityService の pause()/startSpeaking()。開始点は T6
+- **Effort**: human M / CC M / **Priority**: P2

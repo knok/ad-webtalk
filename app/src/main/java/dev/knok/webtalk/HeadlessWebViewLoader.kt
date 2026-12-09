@@ -111,6 +111,11 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
                     // メインフレームのネットワーク層エラー（接続拒否/DNS 等）は IO_ERROR。
                     // サーバの 4xx/5xx は onReceivedHttpError 側で HTTP_ERROR として扱う。
                     if (request.isForMainFrame) {
+                        // ERR_CACHE_MISS は WebView の既知の誤発火（実読込は継続する）。
+                        // 無視しても実際に失敗するなら network-idle 判定側が TIMEOUT に落ちる。
+                        if (error.description == "net::ERR_CACHE_MISS") return
+                        // プライバシー方針: URL 全文ではなく host のみログする
+                        Log.w(TAG, "load error: code=${error.errorCode} desc=${error.description} host=${UrlValidator.hostOf(request.url.toString())}")
                         finish(LoadResult.Failure(LoadFailureReason.IO_ERROR))
                     }
                 }
@@ -131,6 +136,7 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
             try {
                 webView.loadUrl(url)
             } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "loadUrl rejected: host=${UrlValidator.hostOf(url)}", e)
                 finish(LoadResult.Failure(LoadFailureReason.IO_ERROR))
             }
         }
