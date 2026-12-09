@@ -13,15 +13,16 @@ class LoadedArticle(val webView: WebView, val finalUrl: String)
 
 /** 読み込み結果。失敗時は WebView は既に破棄済み。 */
 sealed interface LoadResult {
-    class Success(val page: LoadedArticle) : LoadResult
-    class Failure(val reason: LoadFailureReason) : LoadResult
+    data class Success(val page: LoadedArticle) : LoadResult
+    data class Failure(val reason: LoadFailureReason) : LoadResult
 }
 
 /**
  * 記事ページのソースを取得する（ADR 0001）。
  * interface 化により、将来のログイン対応 WebView 実装への差し替えを可能にする。
  *
- * 全メソッドは main thread から呼ぶこと（WebView スレッド制約、決定 #12）。
+ * [load] は内部で main thread へ切り替えるため、任意のスレッドから呼べる。
+ * [destroy] は main thread からの呼び出しが必須（WebView スレッド制約、決定 #12）。
  */
 interface ArticleLoader {
     /**

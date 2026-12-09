@@ -33,9 +33,20 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
         var finalUrl: String? = null
 
         suspendCancellableCoroutine { cont ->
+            // 予約済みコールバック。finish() で一括除去し、失敗時のポーリングリークを防ぐ
+            val callbacks = mutableListOf<Runnable>()
+            var destroyed = false
+
+            fun destroyOnce() {
+                if (destroyed) return
+                destroyed = true
+                destroyWebView(webView)
+            }
+
             fun finish(result: LoadResult) {
+                callbacks.forEach(handler::removeCallbacks)
                 if (!cont.isActive) return
-                if (result is LoadResult.Failure) destroyWebView(webView)
+                if (result is LoadResult.Failure) destroyOnce()
                 cont.resume(result)
             }
 
@@ -60,10 +71,16 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
                 finish(LoadResult.Failure(LoadFailureReason.TIMEOUT))
             }
 
+            callbacks += settleCheck
+            callbacks += timeout
+
             cont.invokeOnCancellation {
-                handler.removeCallbacks(timeout)
-                handler.removeCallbacks(settleCheck)
-                destroyWebView(webView)
+                // キャンセルスレッドは main 以外になり得るため、破棄は main thread へ post する
+                handler.post {
+                    handler.removeCallbacks(timeout)
+                    handler.removeCallbacks(settleCheck)
+                    destroyOnce()
+                }
             }
 
             webView.webViewClient = object : WebViewClient() {
@@ -123,7 +140,7 @@ class HeadlessWebViewLoader(private val context: Context) : ArticleLoader {
         destroyWebView(page.webView)
     }
 
-    private fun createWebView(): WebView = WebView(context).apply {
+    private fun createWebView(): WebView = WebView(context.applicationContext).apply {
         settings.javaScriptEnabled = true // T4 の Readability.js に必要
         settings.domStorageEnabled = true
         settings.safeBrowsingEnabled = true
