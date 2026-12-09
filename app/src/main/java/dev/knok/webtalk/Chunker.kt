@@ -1,7 +1,7 @@
 package dev.knok.webtalk
 
 /**
- * 読み上げ文本を TTS が処理できるサイズに分割する。
+ * 読み上げテキストを TTS が処理できるサイズに分割する。
  *
  * 文境界（。！？!\n）でまず文に分割し、[maxChars] まで貪欲に詰める。
  * 単文が maxChars を超える場合のみ文末強制的に分割する（Plan T5 の maxN=4000字[estimated]）。
@@ -49,7 +49,9 @@ object Chunker {
             }
         }
         if (cur.isNotEmpty()) out += cur.toString()
-        return out.filter { it.isNotBlank() }
+        // 空白のみのセグメント（空行など）は原文の一部なので除外しない（ラウンドトリップ維持）。
+        // 全体が空白の入力は chunk() の isBlank() ガードで既に処理済み。
+        return out
     }
 
     private fun hardSplit(sentence: String): List<String> {

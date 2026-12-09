@@ -50,6 +50,14 @@ class ChunkerTest {
         val chunks = Chunker.chunk(text)
         assertTrue(chunks.isNotEmpty())
         chunks.forEach { assertTrue("chunk over max: ${it.length}", it.length <= Chunker.MAX_CHUNK_CHARS) }
-        assertEquals(text.replace(" ", ""), chunks.joinToString("").replace(" ", ""))
+        assertEquals(text, chunks.joinToString(""))
+    }
+
+    @Test
+    fun blankLinesPreserveRoundTrip() {
+        val text = "段落1\n\n段落2\n\n\n段落3"
+        val chunks = Chunker.chunk(text)
+        assertEquals(text, chunks.joinToString(""))
+        chunks.forEach { assertTrue(it.length <= Chunker.MAX_CHUNK_CHARS) }
     }
 }
