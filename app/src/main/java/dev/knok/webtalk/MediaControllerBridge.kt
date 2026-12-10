@@ -56,7 +56,8 @@ class MediaControllerBridge(
     private var playing = false
     private var loading = true
 
-    /** チャンネル・セッション・オーディオフォーカスを準備する（onCreate から 1 回）。 */
+    /** チャンネル・セッションを準備する（onCreate から 1 回）。audio focus はセッション開始時
+     *  （[showLoading]）にのみ取得し、bind のみでは他音声を邪魔しない。 */
     fun start() {
         createChannel()
         session = MediaSession(service.applicationContext, SESSION_TAG).apply {
@@ -66,13 +67,13 @@ class MediaControllerBridge(
             })
             setActive(true)
         }
-        requestAudioFocus()
     }
 
-    /** 「読み込み中」通知でフォアグラウンド化する（startForeground は 1 回のみ）。 */
+    /** 「読み込み中」通知でフォアグラウンド化し、audio focus を取得する（startForeground は 1 回のみ）。 */
     fun showLoading() {
         loading = true
         foregroundPosted = true
+        requestAudioFocus()
         service.startForeground(NOTIFICATION_ID, buildNotification())
     }
 
@@ -134,6 +135,9 @@ class MediaControllerBridge(
     }
 
     private fun requestAudioFocus() {
+        // 連続共有で showLoading が二度呼ばれても旧 AudioFocusRequest を残さないよう、
+        // 新規取得の前に既存の要求を解放する。
+        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(
                 AudioAttributes.Builder()
