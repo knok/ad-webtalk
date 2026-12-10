@@ -3,7 +3,9 @@ package dev.knok.webtalk
 import android.app.Service
 import android.content.Intent
 import android.os.Binder
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +85,9 @@ class ReadabilityService : Service() {
 
     /** bind 用 binder（[PlayerController] 実装）。 */
     private val binder by lazy { PlayerBinder() }
+
+    /** bind 経由の要求（Binder thread で届く）を main thread へさばくための Handler。 */
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -328,30 +333,42 @@ class ReadabilityService : Service() {
         stopSelf()
     }
 
-    /** bind 画面向け binder（T7 画面側）。制御要求を service へ転送するだけ。 */
+    /**
+     * bind 画面向け binder（T7 画面側）。制御要求を service へ転送するだけ。
+     *
+     * Binder IPC の呼び出しは Binder thread で届くため、状態を変える操作はすべて
+     * [mainHandler] 経由で main thread へ載せる（[PlayerStateListener] は main thread
+     * で呼ぶ規約、[stateListeners] は main thread 単一アクセスとして race を回避、
+     * 既存 play/pause の main thread 前提とも揃える）。
+     */
     private inner class PlayerBinder : Binder(), PlayerController {
+        // 読み取り専用。bind 時の単発取得を想定し、更新は listener で追う（単発読みなので古さは許容）
         override fun getState(): PlayerState = currentState()
 
         override fun addListener(listener: PlayerStateListener) {
-            stateListeners.add(listener)
-            listener.onStateChanged(currentState()) // 登録時に現状態を即同期
+            mainHandler.post {
+                stateListeners.add(listener)
+                listener.onStateChanged(currentState()) // 登録時に現状態を即同期
+            }
         }
 
         override fun removeListener(listener: PlayerStateListener) {
-            stateListeners.remove(listener)
+            mainHandler.post { stateListeners.remove(listener) }
         }
 
         override fun play() {
-            this@ReadabilityService.play()
+            mainHandler.post { this@ReadabilityService.play() }
         }
 
         override fun pause() {
-            this@ReadabilityService.pause()
+            mainHandler.post { this@ReadabilityService.pause() }
         }
 
         override fun setSpeed(speed: Float) {
-            tts.setSpeed(speed) // 永続化＋適用（TextToSpeechEngine）
-            notifyStateChange()
+            mainHandler.post {
+                tts.setSpeed(speed) // 永続化＋適用（TextToSpeechEngine）
+                notifyStateChange()
+            }
         }
     }
 
