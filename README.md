@@ -22,12 +22,14 @@
 再生通知・失敗通知は Android 13（API 33）で実行時許可が必要。エミュレータ（API35）で
 許可/拒否の両経路を検証する。共有エントリポイント（`ShareActivity`）で URL を受け取ると、
 未許可のときのみ許可ダイアログが表示され、**拒否しても読み上げは継続する**。
+（ダイアログのボタン名はロケール依存: 日本語ロケールで「許可」/「拒否」、
+英語ロケールで Allow / Don't allow。）
 
 ### 許可経路
 
 ```sh
 adb shell pm revoke dev.knok.webtalk android.permission.POST_NOTIFICATIONS
-# URL を共有 → 許可ダイアログ → 「許可」
+# URL を共有 → 許可ダイアログ → 「許可」（en ロケール: Allow）
 adb shell dumpsys notification --noredact | grep webtalk   # 再生通知が出ることを確認
 ```
 
@@ -35,7 +37,7 @@ adb shell dumpsys notification --noredact | grep webtalk   # 再生通知が出�
 
 ```sh
 adb shell pm revoke dev.knok.webtalk android.permission.POST_NOTIFICATIONS
-# URL を共有 → ダイアログ → 「拒否」
+# URL を共有 → ダイアログ → 「拒否」（en ロケール: Don't allow）
 adb logcat -s WebtalkService   # 「セッション開始」があり例外なし（＝再生継続、通知なし）
 ```
 
