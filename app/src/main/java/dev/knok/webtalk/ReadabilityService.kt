@@ -399,7 +399,8 @@ class ReadabilityService : Service() {
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    /** bind 画面向けに [PlayerController] を返す。null のままだと onServiceConnected が発火しない。 */
+    override fun onBind(intent: Intent?): IBinder = binder
 
     /** attempt を含むため enqueue 単位で一意（再開時の同一チャンク再送が重複判定されない — PR #6 レビュー P3）。 */
     private fun utteranceId(gen: Int, attempt: Int, index: Int) = "chunk-$gen-$attempt-$index"
