@@ -2,6 +2,7 @@ package dev.knok.webtalk
 
 import android.app.Service
 import android.content.Intent
+import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import kotlinx.coroutines.CancellableContinuation
@@ -69,6 +70,20 @@ class ReadabilityService : Service() {
     private var ttsInitResult: Boolean? = null
     private var initCont: CancellableContinuation<Boolean>? = null
 
+    /** 再生画面の状態（T7 画面側）。単一情報源はここ、bind 画面は listener で観察する。 */
+    private var uiState = PlayerUiState.IDLE
+    private var currentHeadline: String? = null
+    private var currentError: String? = null
+
+    /** 直近の開始 URL（再試行ボタン用）。メモリのみ・ログも永続化もしない（プライバシー方針）。 */
+    private var lastUrl: String? = null
+
+    /** bind 画面のリスナー（main thread でアクセス）。 */
+    private val stateListeners = mutableListOf<PlayerStateListener>()
+
+    /** bind 用 binder（[PlayerController] 実装）。 */
+    private val binder by lazy { PlayerBinder() }
+
     override fun onCreate() {
         super.onCreate()
         scope = CoroutineScope(Job() + Dispatchers.Main.immediate)
@@ -128,7 +143,12 @@ class ReadabilityService : Service() {
         speakAttempt = 0
         pendingChunks = null
         sessionActive = true
+        uiState = PlayerUiState.LOADING
+        currentHeadline = null
+        currentError = null
+        lastUrl = url
         bridge.showLoading()
+        notifyStateChange()
         // プライバシー方針: URL 全文ではなく host のみログする
         Log.i(TAG, "セッション開始: host=${UrlValidator.hostOf(url)}")
         pipelineJob = scope.launch {
@@ -160,6 +180,7 @@ class ReadabilityService : Service() {
                     is ExtractResult.Success -> {
                         // 構造化ログ（registry）: 抽出文字数。host のみで URL 全文は出さない
                         Log.i(TAG, "抽出完了: host=${UrlValidator.hostOf(url)} chars=${extracted.text.length}")
+                        currentHeadline = extracted.title
                         bridge.showPlaying(extracted.title)
                         if (!awaitTtsReady()) {
                             failAndStop(SessionFailure(FailureKind.TTS_UNAVAILABLE, url = url))
@@ -174,9 +195,13 @@ class ReadabilityService : Service() {
                             // 読み込み中に一時停止された: 開始はユーザーの再生ボタンに委ねる
                             pendingChunks = prepared
                             bridge.setPlaying(false)
+                            uiState = PlayerUiState.PAUSED
+                            notifyStateChange()
                         } else {
                             chunks = prepared
                             startSpeaking(gen, 0)
+                            uiState = PlayerUiState.PLAYING
+                            notifyStateChange()
                         }
                     }
                 }
@@ -249,7 +274,9 @@ class ReadabilityService : Service() {
 
             resumeIndex < chunks.size -> startSpeaking(generation, resumeIndex)
         }
+        uiState = PlayerUiState.PLAYING
         bridge.setPlaying(true)
+        notifyStateChange()
     }
 
     private fun pause(byFocusLoss: Boolean = false) {
@@ -261,14 +288,24 @@ class ReadabilityService : Service() {
         endedSinceResume = 0
         pendingChunks = null // 保留分は破棄（再生で最初から）
         tts.stop()
+        uiState = PlayerUiState.PAUSED
         bridge.setPlaying(false)
+        notifyStateChange()
     }
 
-    private fun finishSession() {
+    /** セッション資源を解放（通知除去・フォーカス解放・セッション破棄）。二度呼んでも安全。 */
+    private fun releaseSessionResources() {
         sessionActive = false
         chunks = emptyList()
         pendingChunks = null
-        bridge.release() // 通知除去・フォーカス解放・セッション破棄
+        bridge.release()
+    }
+
+    /** 読み上げ完了（自然終了）: IDLE 状態にしてから停止する。 */
+    private fun finishSession() {
+        releaseSessionResources()
+        uiState = PlayerUiState.IDLE
+        notifyStateChange()
         stopSelf()
     }
 
@@ -283,8 +320,55 @@ class ReadabilityService : Service() {
             "セッション失敗: kind=${failure.kind} host=${UrlValidator.hostOf(failure.url)}" +
                 " status=${failure.statusCode}",
         )
-        finishSession()
+        releaseSessionResources()
+        uiState = PlayerUiState.FAILED
+        currentError = FailureMessages.messageFor(failure.kind, failure.statusCode)
+        notifyStateChange() // bind 画面は FAILED（retryUrl=lastUrl）を受け取って再試行 UI を出す
         failureNotifier.notifyFailure(failure)
+        stopSelf()
+    }
+
+    /** bind 画面向け binder（T7 画面側）。制御要求を service へ転送するだけ。 */
+    private inner class PlayerBinder : Binder(), PlayerController {
+        override fun getState(): PlayerState = currentState()
+
+        override fun addListener(listener: PlayerStateListener) {
+            stateListeners.add(listener)
+            listener.onStateChanged(currentState()) // 登録時に現状態を即同期
+        }
+
+        override fun removeListener(listener: PlayerStateListener) {
+            stateListeners.remove(listener)
+        }
+
+        override fun play() {
+            this@ReadabilityService.play()
+        }
+
+        override fun pause() {
+            this@ReadabilityService.pause()
+        }
+
+        override fun setSpeed(speed: Float) {
+            tts.setSpeed(speed) // 永続化＋適用（TextToSpeechEngine）
+            notifyStateChange()
+        }
+    }
+
+    /** 現状態のスナップショット（単一情報源は service のフィールド）。 */
+    private fun currentState() = PlayerState(
+        uiState = uiState,
+        headline = currentHeadline,
+        errorMessage = currentError,
+        retryUrl = lastUrl,
+        speed = tts.speed(),
+    )
+
+    /** 状態変化をリスナーへ通知（main thread。反復中の変更を避けるため toList）。 */
+    private fun notifyStateChange() {
+        val state = currentState()
+        Log.d(TAG, "player state: ${state.uiState}")
+        stateListeners.toList().forEach { it.onStateChanged(state) }
     }
 
     override fun onDestroy() {
