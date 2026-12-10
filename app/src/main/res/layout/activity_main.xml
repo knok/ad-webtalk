@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 読み上げ再生画面（T7 / PR B1・表示層）。framework Views のみ。 -->
+<!-- 読み上げ再生画面（T7 / PR B2・コントロール付き）。framework Views のみ。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -25,4 +25,33 @@
         android:gravity="center"
         android:textSize="16sp"
         tools:text="読み込み中…" />
+
+    <!-- コントロールの表示/非表示は render が状態に応じて切り替える（初期は非表示）。
+         再生/一時停止・速度のラベルは動的に設定（render の setText）、再試行のみ固定。 -->
+    <Button
+        android:id="@+id/playPause"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="28dp"
+        android:visibility="gone"
+        tools:text="一時停止" />
+
+    <Button
+        android:id="@+id/speed"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        tools:text="速度 1.0x" />
+
+    <Button
+        android:id="@+id/retry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="12dp"
+        android:text="再試行"
+        android:visibility="gone" />
 </LinearLayout>
