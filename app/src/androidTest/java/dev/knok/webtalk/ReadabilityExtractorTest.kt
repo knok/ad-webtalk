@@ -101,31 +101,27 @@ class ReadabilityExtractorTest {
     }
 
     /** Wikipedia の collapsible sections 構造を模した fixture（hidden="until-found" 節含む）。 */
-    private fun collapsibleArticleHtml(): String =
-        "<html><head><title>Collapsible Sections Test</title></head><body>" +
-            "<div id=\"mw-content-text\">" +
-            "<h1>Collapsible Sections Test</h1>" +
-            "<p>LEAD_BODY: This is the lead paragraph, a summary of the article. " +
-            "It contains enough sentences for the extraction scoring to work.</p>" +
-            "<section>" +
-            "<div class=\"mw-heading mw-heading2 mf-collapsible-heading\" aria-expanded=\"false\">" +
-            "<h2>Hidden Section</h2></div>" +
-            "<div class=\"mw-collapsible-content\" id=\"hidden-collapsible-content\" hidden=\"until-found\">" +
-            "<p>HIDDEN_SECTION_BODY: The body text of the collapsed section. This paragraph " +
-            "must be extracted even though the section is hidden on first access.</p>" +
-            "<p>More sentences in the hidden section so that the scoring has enough " +
-            "material to include this section in the article body.</p>" +
-            "</div>" +
-            "</section>" +
-            "<section>" +
-            "<div class=\"mw-heading mw-heading2\"><h2>Visible Section</h2></div>" +
-            "<div class=\"mw-collapsible-content\">" +
-            "<p>VISIBLE_SECTION_BODY: The body text of the visible section. This paragraph " +
-            "is always part of the article body and must be extracted.</p>" +
-            "</div>" +
-            "</section>" +
-            "</div>" +
-            "</body></html>"
+    private fun collapsibleArticleHtml(): String = """
+        <html><head><title>Collapsible Sections Test</title></head><body>
+        <div id="mw-content-text">
+        <h1>Collapsible Sections Test</h1>
+        <p>LEAD_BODY: This is the lead paragraph, a summary of the article. It contains enough sentences for the extraction scoring to work.</p>
+        <section>
+        <div class="mw-heading mw-heading2 mf-collapsible-heading" aria-expanded="false"><h2>Hidden Section</h2></div>
+        <div class="mw-collapsible-content" id="hidden-collapsible-content" hidden="until-found">
+        <p>HIDDEN_SECTION_BODY: The body text of the collapsed section. This paragraph must be extracted even though the section is hidden on first access.</p>
+        <p>More sentences in the hidden section so that the scoring has enough material to include this section in the article body.</p>
+        </div>
+        </section>
+        <section>
+        <div class="mw-heading mw-heading2"><h2>Visible Section</h2></div>
+        <div class="mw-collapsible-content">
+        <p>VISIBLE_SECTION_BODY: The body text of the visible section. This paragraph is always part of the article body and must be extracted.</p>
+        </div>
+        </section>
+        </div>
+        </body></html>
+    """.trimIndent()
 
     @Test
     fun emptyPageYieldsEmptyFailure() = runBlocking {
