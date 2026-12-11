@@ -69,5 +69,13 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **What**: 実記事の読み上げ E2E（抽出精度・再生・速度）を実機で検証
 - **Why**: Eミュレ API35 で WebView のネットワークが不安定（ERR_CACHE_MISS 異常ケース→エラーページコミット）。T7 の失敗経路 E2E は成立したが、ハッピーパスは未検証
 - **Pros**: 実機のネットワークスタックは本番と同一 / **Cons**: 実機接続が要る
-- **Context**: T9（Nano フォールバック）実機確認と兼ねる。Readability.js の日本語精度もここで実測
+- **Context**: T9（Nano フォールバック）は延期済み（下記「Gemini Nano フォールバック（T9）の延期」参照）のため、単独で実施する。Readability.js の日本語精度もここで実測
 - **Effort**: human M / CC S / **Priority**: P2
+
+## Gemini Nano フォールバック（T9）の延期
+
+- **What**: 抽出失敗時にオンデバイスの Gemini Nano（ML Kit GenAI）で再抽出する仕組み（ADR 0002）を v1 スコープから外す。抽出失敗時は現状どおりエラー状態＋再試行を提示する
+- **Why**: T9 surface-check（2026-12-11 実測）で、想定していた依存「ML Kit GenAI」の公開 artifact が存在しないことを確認した。Google Maven・Maven Central の両方に掲載がない。Gemini Nano にアクセスする公開 SDK も現時点で存在しない
+- **Pros**: v1 のスコープとアプリサイズを保てる。MediaPipe tasks-genai（0.10.35）は存在するが Gemma の .task モデル（数 GB）を動かす別物で、v1 には適さないと判断 / **Cons**: 抽出失敗時の精度が Readability.js 一任になる
+- **Context**: 再検討の契機は (1) ML Kit GenAI の一般公開、(2) AICore 公開 SDK の登場、(3) MediaPipe による Gemini Nano ラッパーの提供。surface-check 記録: `com.google.mlkit:genai` は 404（Google Maven）、Maven Central の com.google.mlkit に genai 系なし、`com.google.mediapipe:tasks-genai` は最新 0.10.35（Apache-2.0・依存は annotation/guava/protobuf-javalite のみ）
+- **Effort**: human S（延期判断・記録のみ）/ CC S / **Priority**: P2（再検討は v2 以降）
