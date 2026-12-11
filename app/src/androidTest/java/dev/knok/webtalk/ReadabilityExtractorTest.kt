@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +46,33 @@ class ReadabilityExtractorTest {
         assertEquals("Understanding Webtalk", success.title)
         assertTrue(success.text.contains("Webtalk is a tool"))
         assertTrue(success.text.contains("fourth paragraph"))
+        withContext(Dispatchers.Main) { loader.destroy(page) }
+    }
+
+    @Test
+    fun extractsJapaneseNewsArticle() = runBlocking {
+        val loader = HeadlessWebViewLoader(context)
+        val url = "data:text/html;charset=utf-8," + Uri.encode(Fixtures.japaneseNewsArticle)
+        val page = (loader.load(url) as LoadResult.Success).page
+        val result = ReadabilityExtractor(context).extract(page)
+        assertTrue("expected Success, got $result", result is ExtractResult.Success)
+        val success = result as ExtractResult.Success
+
+        // タイトル抽出（h1 または document title）
+        assertTrue("title should mention 蓄電池: ${success.title}", success.title?.contains("蓄電池") == true)
+
+        // 本文抽出（各段落の主要フレーズ）
+        assertTrue(success.text.contains("量産化に成功"))
+        assertTrue(success.text.contains("エネルギー密度"))
+        assertTrue(success.text.contains("2028年"))
+        assertTrue(success.text.contains("走行試験"))
+
+        // boilerplate 除外（global-nav・related aside・footer）
+        assertFalse("global-nav should be excluded", success.text.contains("スポーツ"))
+        assertFalse("aside should be excluded", success.text.contains("比較レビュー"))
+        assertFalse("footer should be excluded", success.text.contains("プライバシー"))
+        assertFalse("copyright should be excluded", success.text.contains("copyright"))
+
         withContext(Dispatchers.Main) { loader.destroy(page) }
     }
 
