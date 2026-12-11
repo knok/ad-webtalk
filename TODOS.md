@@ -64,10 +64,10 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **Context**: HeadlessWebViewLoader.probeErrorPage。Eミュレ API35 の WebView 124 で実測したマーカー
 - **Effort**: human S / CC S / **Priority**: P3
 
-## 実機（Pixel 9 Fold）でのハッピーパス E2E
+## コールドスタート初回読み込みの抽出切り詰め（lead のみ）
 
-- **What**: 実記事の読み上げ E2E（抽出精度・再生・速度）を実機で検証
-- **Why**: Eミュレ API35 で WebView のネットワークが不安定（ERR_CACHE_MISS 異常ケース→エラーページコミット）。T7 の失敗経路 E2E は成立したが、ハッピーパスは未検証
-- **Pros**: 実機のネットワークスタックは本番と同一 / **Cons**: 実機接続が要る
-- **Context**: T9（Nano フォールバック）実機確認と兼ねる。Readability.js の日本語精度もここで実測
-- **Effort**: human M / CC S / **Priority**: P2
+- **What**: 実機で install 直後の初回読み込みだけ記事先頭約 850 字（1 チャンク・lead のみ）が抽出される。2 回目以降は全量（30,069 字・8 チャンク）で安定。Eミュレでは一貫して約 850 字
+- **Why**: ユーザーの最初の共有（最頻の初回路）で lead だけを読み上げてしまう。実測（2026-12-11・ja.wikipedia.org/wiki/Android）: 実機 cold=855 / warm=30,069×2、Eミュレ cold=832 / warm=855。Eミュレ両値がほぼ同一なこと・実機は warm で復旧することから、実機はコールドスタート関連、Eミュレは別途環境依存の原因がある
+- **Pros**: 修正すれば初回体験が大幅に改善 / **Cons**: 未解明。候補: settle 待ちがコールド WebView で早期発火する（onPageFinished 後の固定待ち）、リダイレクト＋キャッシュ経路、network-idle 近似の挙動差
+- **Context**: 2026-12-11 の実機 E2E で発見（それまでの「Wikipedia 長文の抽出が小さい」定性観察の定量化）。調査起点: HeadlessWebViewLoader の settle ロジックと ReadabilityExtractor の実行タイミング。Eミュレの一貫切り詰めは Eミュレでの実 URL 検証価値も下げる
+- **Effort**: human M / CC M / **Priority**: P2（昇格候補 — 初回経路に影響）
