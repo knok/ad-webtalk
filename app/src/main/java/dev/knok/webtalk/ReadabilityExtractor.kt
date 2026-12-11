@@ -107,6 +107,14 @@ class ReadabilityExtractor(private val context: Context) : ArticleExtractor {
             (function () {
               try {
                 var doc = document.cloneNode(true);
+                // progressive disclosure（hidden="until-found"）の解除。
+                // Readability.js は hidden 属性付きノードを本文から除外するため、
+                // 初回アクセスで節が畳み込まれているページ（例: Wikipedia の
+                // collapsible sections）では lead 以外を抽出できない。
+                // "until-found" は「見つかるまで隠す」最適化であり本文なので除去する。
+                doc.querySelectorAll('[hidden="until-found"]').forEach(function (el) {
+                  el.removeAttribute("hidden");
+                });
                 var article = new Readability(doc).parse();
                 if (!article || !article.textContent || article.textContent.trim().length === 0) {
                   return null;
