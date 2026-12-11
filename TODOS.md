@@ -77,5 +77,5 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **What**: 抽出失敗時にオンデバイスの Gemini Nano（ML Kit GenAI）で再抽出する仕組み（ADR 0002）を v1 スコープから外す。抽出失敗時は現状どおりエラー状態＋再試行を提示する
 - **Why**: T9 surface-check（2026-12-11 実測）で、想定していた依存「ML Kit GenAI」の公開 artifact が存在しないことを確認した。Google Maven・Maven Central の両方に掲載がない。Gemini Nano にアクセスする公開 SDK も現時点で存在しない
 - **Pros**: v1 のスコープとアプリサイズを保てる。MediaPipe tasks-genai（0.10.35）は存在するが Gemma の .task モデル（数 GB）を動かす別物で、v1 には適さないと判断 / **Cons**: 抽出失敗時の精度が Readability.js 一任になる
-- **Context**: 再検討の契機は (1) ML Kit GenAI の一般公開、(2) AICore 公開 SDK の登場、(3) MediaPipe による Gemini Nano ラッパーの提供。surface-check 記録: `com.google.mlkit:genai` は 404（Google Maven）、Maven Central の com.google.mlkit に genai 系なし、`com.google.mediapipe:tasks-genai` は最新 0.10.35（Apache-2.0・依存は annotation/guava/protobuf-javalite のみ）
+- **Context**: 再検討の契機は (1) ML Kit GenAI の一般公開、(2) AICore 公開 SDK の登場、(3) MediaPipe による Gemini Nano ラッパーの提供。surface-check 記録: `com.google.mlkit:genai` は 404（Google Maven）、Maven Central の com.google.mlkit に genai 系なし、`com.google.mediapipe:tasks-genai` は最新 0.10.35（Apache-2.0・依存は annotation/guava/protobuf-javalite のみ）。実機補足実測（2026-12-11）: Pixel 9 Pro Fold に AICore パッケージは存在する（`com.google.android.aicore`）— 欠落は公開 SDK のみ
 - **Effort**: human S（延期判断・記録のみ）/ CC S / **Priority**: P2（再検討は v2 以降）
