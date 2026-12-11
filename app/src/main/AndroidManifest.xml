@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- ページ本文の取得（ヘッドレス WebView のネットワーク読み込み、T3）。
+         実機 E2E で欠落を発見: がないと data: URL のテストは通るが実 URL が
+         即失敗していた（Eミュレの「ERR_CACHE_MISS」の真因もこれ）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- 読み上げ通知（API 33+ の実行時許可が必要、T8 で要求フロー） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- バックグラウンドでの TTS 読み上げ維持（フォアグラウンドサービス、T6） -->
