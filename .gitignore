@@ -7,3 +7,7 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# アイコン素材（zip・元画像）。res/ に生成した成果物のみリポジトリ管理する。
+# play_store_icon_512x512.png は Play Console へのアップロード用（APK に含めない）。
+images/
