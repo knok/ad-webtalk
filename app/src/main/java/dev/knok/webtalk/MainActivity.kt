@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var playPauseButton: Button
     private lateinit var speedButton: Button
     private lateinit var retryButton: Button
+    private lateinit var loginPromptView: TextView
+    private lateinit var loginPromptButton: Button
 
     private var controller: PlayerController? = null
     private var connection: ServiceConnection? = null
@@ -51,10 +53,15 @@ class MainActivity : Activity() {
         playPauseButton = findViewById(R.id.playPause)
         speedButton = findViewById(R.id.speed)
         retryButton = findViewById(R.id.retry)
+        loginPromptView = findViewById(R.id.loginPrompt)
+        loginPromptButton = findViewById(R.id.loginPromptButton)
 
         playPauseButton.setOnClickListener { togglePlayPause() }
         speedButton.setOnClickListener { cycleSpeed() }
         retryButton.setOnClickListener { retry() }
+
+        // 反応型入口（PR② / ADR-0003）: 失敗ページの URL を事前入力してログイン画面を開く
+        loginPromptButton.setOnClickListener { openLoginWithRetryUrl() }
 
         // 常設入口（PR① / ADR-0003）: ログイン画面を開く（前受けログイン）
         findViewById<Button>(R.id.login).setOnClickListener {
@@ -117,6 +124,10 @@ class MainActivity : Activity() {
             speedButton.setText("速度 ${state.speed}x")
             retryButton.visibility =
                 if (state.uiState == PlayerUiState.FAILED) View.VISIBLE else View.GONE
+            // ログイン促し（PR②）: FAILED かつ抽出空のときだけ（文言＋SSO 注記＋反応型入口）
+            val prompt = state.uiState == PlayerUiState.FAILED && state.suggestLogin
+            loginPromptView.visibility = if (prompt) View.VISIBLE else View.GONE
+            loginPromptButton.visibility = if (prompt) View.VISIBLE else View.GONE
         }
     }
 
@@ -140,6 +151,15 @@ class MainActivity : Activity() {
                 putExtra(ReadabilityService.EXTRA_URL, url)
             },
         )
+    }
+
+    /** 反応型入口（PR②）: 失敗ページの URL を事前入力してログイン画面を開く。
+     *  ログイン後は「再試行」で cookie 付きヘッドレス再読込→成功（PLAN ログイン後トリガー）。 */
+    private fun openLoginWithRetryUrl() {
+        val url = lastState?.retryUrl
+        val intent = Intent(this, LoginWebViewActivity::class.java)
+        if (url != null) intent.putExtra(LoginWebViewActivity.EXTRA_URL, url)
+        startActivity(intent)
     }
 
     private fun stateText(state: PlayerState): String = when (state.uiState) {

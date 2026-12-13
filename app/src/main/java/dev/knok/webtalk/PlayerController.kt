@@ -7,7 +7,8 @@ enum class PlayerUiState { IDLE, LOADING, PLAYING, PAUSED, FAILED }
  * 再生状態のスナップショット（bind 画面 ← service）。
  *
  * [retryUrl] は FAILED 時のみ用（再試行ボタンで同一 URL を再開するため）。
- * メモリのみ保持し、ログにも永続化もしない（プライバシー方針 — URL 全文は出さない）。
+ * [suggestLogin] は FAILED かつ抽出空のとき true（PR②:「ログインが必要かもしれません」
+ * 促し＋反応型入口）。メモリのみ保持し、ログにも永続化もしない（プライバシー方針 — URL 全文は出さない）。
  */
 data class PlayerState(
     val uiState: PlayerUiState,
@@ -15,6 +16,7 @@ data class PlayerState(
     val errorMessage: String? = null,
     val retryUrl: String? = null,
     val speed: Float = 1.0f,
+    val suggestLogin: Boolean = false,
 )
 
 /** 再生状態リスナー。service の状態変化時に main thread で呼ばれる。 */

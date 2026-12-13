@@ -55,6 +55,30 @@
         android:text="再試行"
         android:visibility="gone" />
 
+    <!-- ログイン促し（PR② / ADR-0003）: FAILED かつ抽出空のときだけ表示。
+         「ログインが必要かもしれません」＋SSO 非対応注記＋反応型入口（URL 事前入力）。 -->
+    <TextView
+        android:id="@+id/loginPrompt"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:gravity="center"
+        android:text="ログインが必要かもしれません\nSSO（Google / Facebook / Apple）ログインは非対応です。メール＋パスワードのサービスでログインしてください。"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+    <Button
+        android:id="@+id/loginPromptButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:text="ログイン画面でこのページを開く"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
     <!-- 常設入口（PR①）: ログイン画面を開く（render で切替わらない・常時表示） -->
     <Button
         android:id="@+id/login"

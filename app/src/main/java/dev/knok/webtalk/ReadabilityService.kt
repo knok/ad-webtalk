@@ -77,6 +77,9 @@ class ReadabilityService : Service() {
     private var currentHeadline: String? = null
     private var currentError: String? = null
 
+    /** ログイン促しか（PR② / ADR-0003）。FAILED かつ抽出空のときだけ true。 */
+    private var suggestLogin = false
+
     /** 直近の開始 URL（再試行ボタン用）。メモリのみ・ログも永続化もしない（プライバシー方針）。 */
     private var lastUrl: String? = null
 
@@ -151,6 +154,7 @@ class ReadabilityService : Service() {
         uiState = PlayerUiState.LOADING
         currentHeadline = null
         currentError = null
+        suggestLogin = false
         lastUrl = url
         bridge.showLoading()
         notifyStateChange()
@@ -328,6 +332,8 @@ class ReadabilityService : Service() {
         releaseSessionResources()
         uiState = PlayerUiState.FAILED
         currentError = FailureMessages.messageFor(failure.kind, failure.statusCode)
+        // 抽出空なら「ログインが必要かもしれません」促し（PR②: 抽出空のみで開始）
+        suggestLogin = FailureMessages.suggestsLogin(failure.kind)
         notifyStateChange() // bind 画面は FAILED（retryUrl=lastUrl）を受け取って再試行 UI を出す
         failureNotifier.notifyFailure(failure)
         stopSelf()
@@ -379,6 +385,7 @@ class ReadabilityService : Service() {
         errorMessage = currentError,
         retryUrl = lastUrl,
         speed = tts.speed(),
+        suggestLogin = suggestLogin,
     )
 
     /** 状態変化をリスナーへ通知（main thread。反復中の変更を避けるため toList）。 */
