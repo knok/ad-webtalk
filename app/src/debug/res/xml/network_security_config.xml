@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- debug のみ: 明文 HTTP を許可（E2E 検証用にローカル配信する fixture ページを
+     空ページ検知の材料とするため）。release は既定（HTTPS のみ）のまま。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

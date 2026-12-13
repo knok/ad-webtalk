@@ -46,6 +46,13 @@ object FailureMessages {
         FailureKind.TTS_UNAVAILABLE -> "読み上げエンジンが未準備です"
         FailureKind.UNCLASSIFIED -> "予期しないエラーが発生しました"
     }
+
+    /**
+     * ログイン促しを出すか（PR② / ADR-0003）。「**抽出空**のみ」で開始する
+     * （<200字閾値は短い正当ページ・エラーページで偽陽性が多いため — PLAN ログイン節）。
+     * login wall マーカー検知（サイト毎）は後続。
+     */
+    fun suggestsLogin(kind: FailureKind): Boolean = kind == FailureKind.EXTRACTION_EMPTY
 }
 
 /**

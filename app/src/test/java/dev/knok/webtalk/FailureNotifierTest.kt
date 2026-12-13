@@ -42,4 +42,15 @@ class FailureNotifierTest {
             assertTrue("message blank for $kind", FailureMessages.messageFor(kind).isNotBlank())
         }
     }
+
+    @Test
+    fun onlyExtractionEmptySuggestsLogin() {
+        for (kind in FailureKind.entries) {
+            assertEquals(
+                "suggestsLogin mismatch for $kind",
+                kind == FailureKind.EXTRACTION_EMPTY,
+                FailureMessages.suggestsLogin(kind),
+            )
+        }
+    }
 }
