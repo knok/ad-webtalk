@@ -20,11 +20,11 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 
 ## ログイン付きページ対応
 
-- **Status**: v2 拡張・**詳細化済み（レビュー反映）→ PR① 実装予定**（2026-12-11 grill 決定 → **ADR-0003**＋PLAN「ログイン付きページ対応（v2 拡張）」）
+- **Status**: v2 拡張・**PR① 実装済み**（PR #21 ログイン画面＋入口 / PR #23 fitsSystemWindows 修正）＋ **実機 E2E 成功**（2026-12-13 Nikkei 日経 Val でログイン→paywall 記事読み上げ）→ **残: PR② 検知＋促し**（＋PR③ cookie/UA・defer）
 - **What**: ユーザーが手動でログイン操作するログイン画面（見せるWebView・任意の URL を開ける）
 - **Why**: 会員限定記事が現状エラーになる
 - **Pros**: 対応ページ拡大 / **Cons**: SSO（Google/Facebook/Apple）は WebView OAuth block で回避不可・メール＋パスワード方式のみ対応
-- **Context**: 管道＝ログイン画面（見せるWebView）→共有 CookieManager→headless 抽出（ArticleLoader 無変更）。ADR 0001 の「ArticleLoader 差し替え可能」foresight は行使せず。**レビュー反映**: cookie は画面 pause/destroy 時 flush／ログイン画面セキュリティ強化（file:// 無効・SSL 黙許なし・SSO 非対応を UI 明示）／検知は『抽出空のみ』開始（閾値調整可能）／3 PR 分割（①画面＋入口 → ②検知＋促し → ③cookie/UA・defer）
+- **Context**: 管道＝ログイン画面（見せるWebView）→共有 CookieManager→headless 抽出（ArticleLoader 無変更）。ADR 0001 の「ArticleLoader 差し替え可能」foresight は行使せず。**レビュー反映**: cookie は画面 pause/destroy 時 flush／ログイン画面セキュリティ強化（file:// 無効・SSL 黙許なし・SSO 非対応を UI 明示）／検知は『抽出空のみ』開始（閾値調整可能）／3 PR 分割（①画面＋入口 → ②検知＋促し → ③cookie/UA・defer）。**✅ 2026-12-13 実機検証**: Nikkei（日経 Val・メール＋パスワード）でログイン→cookie 共有→ヘッドレス抽出→paywall 記事読み上げ成功（**E1 cookie/localStorage 共有も確認**）。`adb shell input text` は IME 経由で URL bar に入力すると化ける→EXTRA_URL 経由が確実。targetSdk=35 edge-to-edge のため root に `fitsSystemWindows` 必須（PR #23）
 - **Effort**: human L / CC M / **Priority**: P2 / **Depends on**: なし（ArticleLoader 実装済み）
 
 ## 音声エンジン選択UI
