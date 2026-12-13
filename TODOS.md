@@ -20,7 +20,7 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 
 ## ログイン付きページ対応
 
-- **Status**: v2 拡張・**PR① 実装済み**（PR #21 ログイン画面＋入口 / PR #23 fitsSystemWindows 修正）＋ **実機 E2E 成功**（2026-12-13 Nikkei 日経 Val でログイン→paywall 記事読み上げ）→ **残: PR② 検知＋促し**（＋PR③ cookie/UA・defer）
+- **Status**: v2 拡張・**PR① 実装済み**（PR #21 ログイン画面＋入口 / PR #23 fitsSystemWindows 修正）＋ **PR② 実装済み**（PR #25 検知＋促し＋反応型入口・抽出空のみ）＋ **実機 E2E 成功**（2026-12-13 Nikkei 日経 Val でログイン→paywall 記事読み上げ／PR② は Eミュレで空ページ共有→促し表示→URL 事前入力確認）→ **残: PR③ cookie/UA 調整（defer）＋ cookie fixture test**
 - **What**: ユーザーが手動でログイン操作するログイン画面（見せるWebView・任意の URL を開ける）
 - **Why**: 会員限定記事が現状エラーになる
 - **Pros**: 対応ページ拡大 / **Cons**: SSO（Google/Facebook/Apple）は WebView OAuth block で回避不可・メール＋パスワード方式のみ対応
