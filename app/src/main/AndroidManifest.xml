@@ -47,6 +47,14 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+        <!-- ログイン画面（PR① / ADR-0003）: 手動ログイン用の可視 WebView。
+             configChanges で回転時の WebView 再読み込みを回避。 -->
+        <activity
+            android:name=".LoginWebViewActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- 読み上げフォアグラウンドサービス（T6）。type=mediaPlayback は Android 14+ で
              FOREGROUND_SERVICE_MEDIA_PLAYBACK 許可が必要（上で宣言済み） -->
         <service

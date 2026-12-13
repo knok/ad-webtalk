@@ -54,4 +54,13 @@
         android:layout_marginTop="12dp"
         android:text="再試行"
         android:visibility="gone" />
+
+    <!-- 常設入口（PR①）: ログイン画面を開く（render で切替わらない・常時表示） -->
+    <Button
+        android:id="@+id/login"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="28dp"
+        android:text="ログイン画面を開く" />
 </LinearLayout>

@@ -56,6 +56,11 @@ class MainActivity : Activity() {
         speedButton.setOnClickListener { cycleSpeed() }
         retryButton.setOnClickListener { retry() }
 
+        // 常設入口（PR① / ADR-0003）: ログイン画面を開く（前受けログイン）
+        findViewById<Button>(R.id.login).setOnClickListener {
+            startActivity(Intent(this, LoginWebViewActivity::class.java))
+        }
+
         // bind 完了までの間も空画面に見せない（IDLE のヒントを初期表示）
         stateView.setText(IDLE_HINT)
     }
