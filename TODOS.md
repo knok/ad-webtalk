@@ -20,11 +20,12 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 
 ## ログイン付きページ対応
 
-- **What**: ユーザーが手動でログイン操作できる抽出画面（見せるWebView）
+- **Status**: v2 拡張として計画中（2026-12-11 grill 決定 → **ADR-0003** ＋ PLAN「ログイン付きページ対応（v2 拡張）」）
+- **What**: ユーザーが手動でログイン操作するログイン画面（見せるWebView・任意の URL を開ける）
 - **Why**: 会員限定記事が現状エラーになる
-- **Pros**: 対応ページ拡大 / **Cons**: セキュリティ設計（資格情報の扱い）と UI 増
-- **Context**: ADR 0001 の「ArticleLoader は差し替え可能に保つ」制約を使う。見せるWebView→cookie 共有→headless 抽出の管道
-- **Effort**: human L / CC M / **Priority**: P2 / **Depends on**: v1 の ArticleLoader interface
+- **Pros**: 対応ページ拡大 / **Cons**: SSO（Google/Facebook/Apple）は WebView OAuth block で回避不可・メール＋パスワード方式のみ対応
+- **Context**: 管道＝ログイン画面（見せるWebView）→共有 CookieManager→headless 抽出（ArticleLoader 無変更）。ADR 0001 の「ArticleLoader 差し替え可能」foresight は行使せず
+- **Effort**: human L / CC M / **Priority**: P2 / **Depends on**: なし（ArticleLoader 実装済み）
 
 ## 音声エンジン選択UI
 

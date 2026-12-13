@@ -12,6 +12,7 @@ URLを共有すると、そのページの**本文**だけを音声で読み上�
 - `GLOSSARY.md` — 本文 / 抽出 / 読み上げ / 読み上げセッション（用語の定義）
 - `docs/adr/0001-local-readability-extraction.md` — 抽出方式の決定と却下案
 - `docs/adr/0002-nano-fallback-extraction.md` — 抽出失敗時フォールバック（オンデバイス Gemini Nano）の決定
+- `docs/adr/0003-login-webview-shared-cookies.md` — ログイン付きページ対応方式（アプリ内 WebView＋共有 cookie・v2 拡張）
 - `~/.gstack/projects/ad-webtalk/ceo-plans/2026-12-08-webtalk-v1.md` — CEO plan（スコープ決定）
 
 ## スコープ
@@ -31,9 +32,47 @@ URLを共有すると、そのページの**本文**だけを音声で読み上�
 
 - 履歴（読み上げセッション一覧）→ TODOS.md
 - ページ内スクロール連携（再生位置と本文ハイライト同期）→ TODOS.md
-- ログイン付きページ対応（将来: ユーザーが手動ログイン操作できる画面。ADR 0001 に「ページソース取得部分は差し替え可能に保つ」と記録済み）→ TODOS.md
+- ログイン付きページ対応 → **v2 拡張として計画中（下記「ログイン付きページ対応（v2 拡張）」節＋ADR-0003 参照）**
 - 多言語UI、オフラインボイス管理、音声エンジン選択UI → TODOS.md（エンジン選択）/ 却下（他）
 - クリップボード検出による自動読み上げ → 却下（プライバシー）
+
+## ログイン付きページ対応（v2 拡張・計画中）
+
+> v1 では明示的に外している（「v1 に入れないもの」参照）。2026-12-11 の grill で確定した設計を記録する。決定は **ADR-0003** 参照。
+
+### 課題
+ログインを要するサービス（ペイウォール／ログイン wall）の記事は、v1 のヘッドレス読み込みでは**本文**を抽出できず→読み上げ失敗または lead のみ抽出。自分がログインできるサービスの記事を読みたい。
+
+### 決定（詳細は ADR-0003）
+**アプリ内 WebView＋共有 CookieManager**。抽出パイプライン（ArticleLoader → ReadabilityExtractor）は**無変更**。
+- 新規**ログイン画面**（可視・操作可能な WebView、`LoginWebViewActivity`）を追加: ユーザーが手動ログイン、**任意の URL を開ける**（前受けログインのため）。
+- ログイン後の cookie/localStorage はアプリの**共有 cookie ストア**（既定 CookieManager・プロセス全体・永続）に書かれる。既存のヘッドレスローダー（HeadlessWebViewLoader）も同じストアを参照する。
+- → **一度ログインすれば、既存の「共有→読込→抽出→読み上げ」が該当サイトで自動成功**（抽出側は無変更）。
+
+### 🔴 最重要制約: SSO は動かない
+Google/Facebook/Apple（SSO）ログインは WebView 内 OAuth をプロバイダが block（`disallowed_useragent`）し、**手動操作でも回避不可**。よって本方式が対応するのは**メール＋パスワード（or トークン）ログイン**のサービスのみ。SSO のみサービスは TTS 到達不可。（日本の有料サービスはメールログイン対応がほぼ所以）
+
+### 構成要素
+1. **ログイン画面（`LoginWebViewActivity`）**: URL bar（入力＋開く）＋戻る／進む＋WebView。任意の URL を開ける（http/https 検証は既存 `UrlValidator` 流用）。設定: javaScript/domStorage/safeBrowsing 有効、**サードパーティ cookie 有効**。ログイン後 `flush()` で永続化。
+2. **入口（2種）**:
+   - **前受け**: `MainActivity` の常設ボタン → ログイン画面（URL bar 空から任意 URL 入力）。
+   - **反応型**: 検知（下記）発火時「ログインが必要かもしれません」＋「ログイン画面を開く」ボタン → ログイン画面（paywall URL 事前入力）。
+3. **検知**: **抽出が空または閾値（例 200字）未満** → 「ログインが必要かもしれません」として上記を提示。（paywall は抽出を空にするため主力ケースをカバー。login wall マーカー検知（サイト毎）は後続。）
+4. **ログイン後トリガー**: **`MainActivity` の「再試行」を流用**（既存 retryUrl 機構）。ログイン後に cookie 付きでヘッドレス再読込→成功。**ログイン画面内に読み上げボタンは置かない**（新 service 入口が要るため後続拡張に切り出し）。
+
+### プライバシー
+cookie/localStorage は**アプリ内サンドボックス内**（既存方針整合・外部送信なし）。ログは host のみ（既存方針）。資格情報は横断しない（入力はページ側が処理）。
+
+### PR 分割
+1. **① ログイン画面＋入口**: `LoginWebViewActivity`（URL bar／ナビ／WebView／cookie flush）＋`MainActivity` 常設ボタン（前受けログイン）。
+2. **② 検知＋促し**: 抽出空／閾値未満の検知 →「ログインが必要かもしれません」＋ボタン提示（反応型入口）。
+3. **③ cookie/UA 調整**: サードパーティ cookie／User-Agent のサイト毎調整（必要に応じ）。
+
+### 行わないこと（deferred）
+- ログイン画面内の読み上げボタン（現ページ直接抽出）→ 後続
+- login wall マーカー検知（サイト毎）→ 後続
+- ログアウト／cookie 消去 UI → 後続
+- SSO のみサービス対応 → **本方式では到達不可**（制約参照）
 
 ## アーキテクチャ
 
@@ -282,7 +321,7 @@ Sequential implementation, no parallelization opportunity（単一モジュー�
 - **Data flow 4パス**: happy（URL→本文→音声）/ nil（extra がnull → 検証エラー）/ empty（本文空抽出 → エラー状態）/ error（load 失敗 → エラー＋再試行）。いずれも Section 2 registry で rescued。
 - **State machine**: `Idle → Loading → Extracting → Ready → Speaking ⇄ Paused → Finished`、各段から `Failed`（再試行で Loading へ）。不正遷移（例: Loading→Speaking）は状態を service に集約することで遮断。
 - **Coupling**: service が単一情報源。画面は購読のみ。正当（画面再起動で状態が消えない）。
-- **Scaling**: 1同时セッションのみ（v1）。100x には履歴・キューが必要だが v1 外（TODOS）。
+- **Scaling**: 1同時セッションのみ（v1）。100x には履歴・キューが必要だが v1 外（TODOS）。
 - **SPOF**: TTS エンジン（不在→エラー報告で対応済み）。WebView は都度生成で SPOF なし。
 - **Security**: 外部入力はURLのみ。addJavascriptInterface は使わない（evaluateJavascript の戻り値のみ）。file:// 無効化、JS は抽出専用 WebView のみ有効。
 - **Production failure**: ページ側の Readability.js への干渉（CSP等）は抽出失敗として resurface。
@@ -341,7 +380,7 @@ INPUT(shared text) -> VALIDATION(scheme/host) -> LOAD(WebView, 20s) -> EXTRACT(R
    空本文: エラー   超長文: チャンクで界限   Unicode: そのまま
 ```
 
-- **Async ordering**: 不変条件「同時に active な読み上げセッションは1つ」。境界=service の startSession()。競合ペア: (a) 新shared text着着時に旧ロード中 → 旧は破棄（generation counter で遮断）、(b) 速度変更とチャンク送出の交差 → setSpeechRate は次回 utterance から効く旧エンジン仕様を許容（チャンク境界で反映）。regression proof: generation counter の単体テスト（旧ロード完了时无視されること）。
+- **Async ordering**: 不変条件「同時に active な読み上げセッションは1つ」。境界=service の startSession()。競合ペア: (a) 新shared text着着時に旧ロード中 → 旧は破棄（generation counter で遮断）、(b) 速度変更とチャンク送出の交差 → setSpeechRate は次回 utterance から効く旧エンジン仕様を許容（チャンク境界で反映）。regression proof: generation counter の単体テスト（旧ロード完了時無視されること）。
 - **Interaction edge cases**:
 
 | INTERACTION | EDGE CASE | HANDLED? | HOW? |
@@ -376,7 +415,7 @@ TTS 読み上げ・通知・セッション中断 | 手動(Eミュレ) | 計画 
 - assertion check: URL検証は「scheme http/https のみ受理、他は InvalidUrlError」（wrong result: file:// や ftp を受理してしまうこと）、`no_claim=none beyond protects`。チャンクは「文境界で分割かつ maxN 字以内」（wrong: 1チャンクに全収、no_claim=TTS実合成は mock 外）。
 - 2amテスト: 連続共有2回の generation counter 単体テスト。hostile QA: 2083字超・空 extra・10MB ページ。chaos: ロード中に画面回転。
 - flakiness: fixture テストは実測 HTML を固定なので time/network 依存なし。Eミュレ依存のものは manual と明記済み。
-- Finding: Medium 1 — fixture の「日本語ニュース実測」が M2 初动作になるため、fixture 取得手順を task に明記（T4）。
+- Finding: Medium 1 — fixture の「日本語ニュース実測」が M2 初動作になるため、fixture 取得手順を task に明記（T4）。
 
 ### Section 7: Performance Review
 
@@ -512,7 +551,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
 
 ## TODOS.md updates（deferred 4件）
 
-1. **読み上げセッション履歴** (P2, human: M/CC: S) — v2。文脈: v1 は URL ごとに独立セッション。再開则需要。
+1. **読み上げセッション履歴** (P2, human: M/CC: S) — v2。文脈: v1 は URL ごとに独立セッション。再開則需要。
 2. **再生位置と本文ハイライト同期** (P3, human: L/CC: M) — 読み上げ体験強化。文脈: TTS の utterance ID とチャンク対応から実装可。
 3. **ログイン付きページ対応** (P2, human: L/CC: M) — 手動ログイン WebView。ADR 0001 の ArticleLoader 差し替え口を使う。
 4. **音声エンジン選択UI** (P3, human: S/CC: S) — 多品質ボイス選定。Q2 決定（OS標準頼み）の拡張。
