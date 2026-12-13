@@ -65,7 +65,7 @@ cookie/localStorage は**アプリ内サンドボックス内**（既存方針�
 
 ### PR 分割
 1. **① ログイン画面＋入口**: `LoginWebViewActivity`（URL bar／ナビ／WebView／**セキュリティ強化**／**pause/destroy 時 flush**）＋`MainActivity` 常設ボタン（前受けログイン）。**検証**: URL unit＋**ヘッドレス側がログイン時 localStorage を読める実機検証**＋**cookie fixture test**＋実機手動。**✅ 2026-12-13 実機検証済み**: Nikkei（日経 Val・メール＋パスワード）でログイン→cookie 共有→ヘッドレス抽出→paywall 記事読み上げ成功（E1 含め確認）。targetSdk=35 edge-to-edge のため root に `fitsSystemWindows` 必須（PR #23 で修正）。
-2. **② 検知＋促し**: **抽出空**の検知 →「ログインが必要かもしれません」＋**SSO 非対応注記**＋ボタン提示（反応型入口・paywall URL 事前入力・retryUrl 設定保証）。**検証**: 閾値 unit＋実機。
+2. **② 検知＋促し**: **抽出空**の検知 →「ログインが必要かもしれません」＋**SSO 非対応注記**＋ボタン提示（反応型入口・paywall URL 事前入力・retryUrl 設定保証）。**検証**: 閾値 unit＋実機。**✅ 2026-12-13 実装済み**（PR #25・`FailureMessages.suggestsLogin` unit test＋Eミュレで空ページ共有→促し表示→URL 事前入力確認）。
 3. **③ cookie/UA 調整**: **defer**（該当サイトが出てから個別対応）。
 
 ### テスト方針
