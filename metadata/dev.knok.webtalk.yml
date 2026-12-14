@@ -9,7 +9,6 @@ License: Apache-2.0
 
 WebSite: https://github.com/knok/ad-webtalk
 SourceCode: https://github.com/knok/ad-webtalk
-Issues: https://github.com/knok/ad-webtalk/issues
 
 AutoName: Webtalk
 
@@ -36,6 +35,15 @@ Description: |
 
     記事がログインを要求するページは、メイン画面の「ログイン画面で開く」
     からアプリ内ブラウザでログインしてから共有し直すと読み上げできます。
+
+RepoType: git
+Repo: https://github.com/knok/ad-webtalk
+Builds:
+  - versionName: '1.0.0'
+    versionCode: 1
+    commit: HEAD
+    gradle:
+      - 'yes'
 
 AntiFeatures:
   - NoRootNUX
