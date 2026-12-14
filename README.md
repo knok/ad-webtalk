@@ -1,5 +1,8 @@
 # Webtalk
 
+[![F-Droid](https://img.shields.io/f-droid/v/dev.knok.webtalk)](https://f-droid.org/packages/dev.knok.webtalk/)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
 他アプリから共有された URL の**本文だけ**を音声読み上げする Android アプリ（TTS）。
 ヘッドレス WebView ＋ Readability.js で本文を抽出し、オンデバイスの TTS で読み上げる。
 すべてローカルで完結する（外部 LLM へは送信しない）。プライバシー重視: 履歴なし・

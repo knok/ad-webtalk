@@ -1,0 +1,41 @@
+# F-Droid Build Metadata
+# https://f-droid.org/docs/Build_Metadata_Reference/
+
+Categories:
+  - Multimedia
+  - Reading
+
+License: Apache-2.0
+
+WebSite: https://github.com/knok/ad-webtalk
+SourceCode: https://github.com/knok/ad-webtalk
+Issues: https://github.com/knok/ad-webtalk/issues
+
+AutoName: Webtalk
+
+Summary: 共有された URL の本文を音声読み上げ
+
+Description: |
+    Webtalk は、他アプリから共有された URL の**本文だけ**を音声読み上げ
+    （Text-to-Speech）する Android アプリです。
+
+    ヘッドレス WebView ＋ Readability.js で本文を抽出し、
+    オンデバイスの TTS で読み上げます。
+    すべてローカルで完結し、外部 LLM へは送信しません。
+
+    履歴なし・ログインなし・ログは URL 全文ではなく host のみ。
+    プライバシー重視の設計です。
+
+    ## 使い方
+
+    1. 任意のアプリで記事 URL を「共有」→ Webtalk を選ぶ
+    2. 本文を抽出して読み上げが始まる
+    3. 通知バーから操作（再生/一時停止・速度変更・前/次）
+
+    ## ログイン付きページ
+
+    記事がログインを要求するページは、メイン画面の「ログイン画面で開く」
+    からアプリ内ブラウザでログインしてから共有し直すと読み上げできます。
+
+AntiFeatures:
+  - NoRootNUX
