@@ -41,9 +41,11 @@ dependencies {
 
 // fdroidserver が root_dir/build/outputs/apk/release/ を探すため
 // :app/build/outputs/apk/release/ からコピーする
-tasks.register("copyReleaseApk", Copy) {
+tasks.register<Copy>("copyReleaseApk") {
     from(layout.buildDirectory.dir("outputs/apk/release"))
-    into(layout.rootDir.toPath().resolve("build/outputs/apk/release"))
+    into(rootProject.layout.buildDirectory.dir("outputs/apk/release"))
     include("*.apk")
 }
-tasks.named("assembleRelease") { finalizedBy("copyReleaseApk") }
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy("copyReleaseApk")
+}
