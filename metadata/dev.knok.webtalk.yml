@@ -9,7 +9,6 @@ License: Apache-2.0
 
 WebSite: https://github.com/knok/ad-webtalk
 SourceCode: https://github.com/knok/ad-webtalk
-Issues: https://github.com/knok/ad-webtalk/issues
 
 AutoName: Webtalk
 
@@ -26,16 +25,22 @@ Description: |
     履歴なし・ログインなし・ログは URL 全文ではなく host のみ。
     プライバシー重視の設計です。
 
-    ## 使い方
+    使い方:
 
     1. 任意のアプリで記事 URL を「共有」→ Webtalk を選ぶ
     2. 本文を抽出して読み上げが始まる
     3. 通知バーから操作（再生/一時停止・速度変更・前/次）
 
-    ## ログイン付きページ
+    ログイン付きページ:
 
     記事がログインを要求するページは、メイン画面の「ログイン画面で開く」
     からアプリ内ブラウザでログインしてから共有し直すと読み上げできます。
 
-AntiFeatures:
-  - NoRootNUX
+RepoType: git
+Repo: https://github.com/knok/ad-webtalk
+Builds:
+  - versionName: '1.0.0'
+    versionCode: 1
+    commit: HEAD
+    gradle:
+      - 'yes'

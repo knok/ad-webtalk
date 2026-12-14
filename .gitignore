@@ -11,3 +11,11 @@ captures/
 # アイコン素材（zip・元画像）。res/ に生成した成果物のみリポジトリ管理する。
 # play_store_icon_512x512.png は Play Console へのアップロード用（APK に含めない）。
 images/
+
+# fdroid: fdroid init / fdroid build が生成する（F-Droid メインリポジトリには不要）
+config.yml
+keystore.p12
+repo/
+config/
+logs/
+tmp/

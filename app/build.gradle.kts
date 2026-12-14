@@ -38,3 +38,14 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
+
+// fdroidserver が root_dir/build/outputs/apk/release/ を探すため
+// :app/build/outputs/apk/release/ からコピーする
+tasks.register<Copy>("copyReleaseApk") {
+    from(layout.buildDirectory.dir("outputs/apk/release"))
+    into(rootProject.layout.buildDirectory.dir("outputs/apk/release"))
+    include("*.apk")
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy("copyReleaseApk")
+}
