@@ -334,7 +334,7 @@ class ReadabilityService : Service() {
         currentError = FailureMessages.messageFor(failure.kind, failure.statusCode)
         // 抽出空なら「ログインが必要かもしれません」促し（PR②: 抽出空のみで開始）
         suggestLogin = FailureMessages.suggestsLogin(failure.kind)
-        notifyStateChange() // bind 画面は FAILED（retryUrl=lastUrl）を受け取って再試行 UI を出す
+        notifyStateChange() // bind 画面は FAILED（sourceUrl=lastUrl）を受け取って再試行 UI を出す
         failureNotifier.notifyFailure(failure)
         stopSelf()
     }
@@ -383,7 +383,7 @@ class ReadabilityService : Service() {
         uiState = uiState,
         headline = currentHeadline,
         errorMessage = currentError,
-        retryUrl = lastUrl,
+        sourceUrl = lastUrl,
         speed = tts.speed(),
         suggestLogin = suggestLogin,
     )

@@ -7,7 +7,7 @@ Webtalk の deferred 項目（/autoplan CEO phase で承認、Eng phase で auto
 - **What**: 読み上げセッション（URL・見出し・日時）の一覧と再開
 - **Why**: v1 は URL ごとに独立セッション。「前に聴きかけた記事」を取り戻せない
 - **Pros**: 継続利用のフック / **Cons**: 履歴=プライバシー機微データのため保存形式の設計要
-- **Context**: v1 は service 内状態のみ。永続化は Room または DataStore で。開始点は ReadabilityService のセッション生成箇所
+- **Context**: v1 は service 内状態のみ。永続化は Room または DataStore で。開始点は ReadabilityService のセッション生成箇所。URL 直接入力（PLAN-url-input.md）には入力欄履歴の要求も含む（autoplan 2026-12-17 で包含 defer）
 - **Effort**: human M / CC S / **Priority**: P2
 
 ## 再生位置と本文ハイライト同期

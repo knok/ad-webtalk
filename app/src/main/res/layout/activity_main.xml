@@ -8,6 +8,31 @@
     android:orientation="vertical"
     android:padding="32dp">
 
+    <!-- URL 直接入力（grilling Q1/Q5/Q11/Q12/Q17）: 常時表示・横スクロールのフル URL 表示。
+         IME「Go」と「読む」は同義（D20）。ログイン画面の urlInput と同じパターン。 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="24dp"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/urlInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="URL を入力"
+            android:imeOptions="actionGo"
+            android:inputType="textUri"
+            android:maxLines="1" />
+
+        <Button
+            android:id="@+id/playButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="読む" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/headline"
         android:layout_width="match_parent"
