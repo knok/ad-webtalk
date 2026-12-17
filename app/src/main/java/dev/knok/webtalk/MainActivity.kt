@@ -1,5 +1,6 @@
 package dev.knok.webtalk
 
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -7,8 +8,11 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
+import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 
 /**
@@ -18,11 +22,16 @@ import android.widget.TextView
  * コントロール（PR B2）: 再生/一時停止、速度 0.75x〜2x、失敗時の再試行。
  * BG 再生は通知（メディア通知＋失敗通知）経由でも操作でき、通知タップでこの画面を開く。
  *
+ * URL 直接入力: 常時表示の入力欄＋「読む」ボタン（IME「Go」も同義・D20）で
+ * [ReadabilityService] を直接起動する（ShareActivity 経由にしない・Q2）。
+ * 再生中の読み上げ元 URL（[PlayerState.sourceUrl]）も入力欄へ反映する
+ * （Q9: hasFocus ガード＋null/空スキップ・D17）。
+ *
  * bind は [android.content.Context.BIND_AUTO_CREATE]: セッションが動いていなくても service を
  * 生成し IDLE 状態を表示する。audio focus はセッション開始時（[MediaControllerBridge.showLoading]）
  * にのみ取得するため、bind だけでは他音声を邪魔しない。
  *
- * 再試行（FAILED 時のみ）: [PlayerState.retryUrl] を用いて [ReadabilityService] を再起動する。
+ * 再試行（FAILED 時のみ）: [PlayerState.sourceUrl] を用いて [ReadabilityService] を再起動する。
  * 画面がフォアグラウンドのため startForegroundService は Android 12+ でも許可される
  * （ShareActivity の開始経路と同じ）。
  */
@@ -30,6 +39,8 @@ class MainActivity : Activity() {
 
     private lateinit var headlineView: TextView
     private lateinit var stateView: TextView
+    private lateinit var urlInputView: EditText
+    private lateinit var playButton: Button
     private lateinit var playPauseButton: Button
     private lateinit var speedButton: Button
     private lateinit var retryButton: Button
@@ -39,7 +50,10 @@ class MainActivity : Activity() {
     private var controller: PlayerController? = null
     private var connection: ServiceConnection? = null
 
-    /** 直近の状態（再試行 URL・現速度の保持用。service が単一情報源、ここは表示キャッシュ）。 */
+    /** 許可結果待ちの検証済み URL（同一インスタンス内のみ。ShareActivity と同型・D19）。 */
+    private var pendingPlayUrl: String? = null
+
+    /** 直近の状態（読み上げ元 URL・現速度の保持用。service が単一情報源、ここは表示キャッシュ）。 */
     private var lastState: PlayerState? = null
 
     /** service からの状態変化。UI スレッドで呼ばれる想定だが [runOnUiThread] で保険をかける。 */
@@ -50,11 +64,28 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         headlineView = findViewById(R.id.headline)
         stateView = findViewById(R.id.state)
+        urlInputView = findViewById(R.id.urlInput)
+        playButton = findViewById(R.id.playButton)
         playPauseButton = findViewById(R.id.playPause)
         speedButton = findViewById(R.id.speed)
         retryButton = findViewById(R.id.retry)
         loginPromptView = findViewById(R.id.loginPrompt)
         loginPromptButton = findViewById(R.id.loginPromptButton)
+
+        // URL 直接入力: 「読む」と IME「Go」が同ハンドラ（D20）
+        playButton.setOnClickListener { playUrl() }
+        urlInputView.setOnEditorActionListener { _, actionId, event ->
+            val isGo = actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE
+            // AOSP IME は ENTER の DOWN/UP 両方で editor action を dispatch する（実機観測）。
+            // null event（純 IME dispatch 系）または ACTION_DOWN だけが発火対象。
+            val firstDispatch = event == null || event.action == KeyEvent.ACTION_DOWN
+            if (isGo && firstDispatch) {
+                playUrl()
+                true
+            } else {
+                false
+            }
+        }
 
         playPauseButton.setOnClickListener { togglePlayPause() }
         speedButton.setOnClickListener { cycleSpeed() }
@@ -128,7 +159,73 @@ class MainActivity : Activity() {
             val prompt = state.uiState == PlayerUiState.FAILED && state.suggestLogin
             loginPromptView.visibility = if (prompt) View.VISIBLE else View.GONE
             loginPromptButton.visibility = if (prompt) View.VISIBLE else View.GONE
+
+            // 読み上げ元 URL を入力欄へ反映（Q9/Q11）: null/空はスキップして再 bind 即時同期での
+            // 入力 wipe を防ぎ、hasFocus ガードで編集中の上書きも防ぐ（D17: ガードだけでは
+            // フォーカス外取り逃がし）。「読む」押下後も入力欄はそのまま残す（Q10）。
+            val source = state.sourceUrl
+            if (!source.isNullOrEmpty() && !urlInputView.hasFocus()) {
+                urlInputView.setText(source)
+            }
         }
+    }
+
+    /** 「読む」/ IME「Go」（Q2/Q3/Q13/Q14）: 入力欄の URL を検証して service を起動する。
+     *  不正時は [stateView] にエラーメッセージ（D16: ShareActivity のフル画面差し替えは
+     *  再生画面に合わない。service 状態は変わらないので、次の状態変化まで表示が残る・
+     *  厳格モード＝サイレント丢弃なし）。 */
+    private fun playUrl() {
+        when (val result = UrlValidator.validate(urlInputView.text.toString())) {
+            is UrlValidation.Valid -> beginSession(result.url)
+            is UrlValidation.Invalid -> stateView.setText(invalidUrlMessage(result.reason))
+        }
+    }
+
+    /** 許可の準備ができていれば開始、必要なら一度だけ要求して結果を待つ（ShareActivity と同型・D19）。
+     *  逐次順は service の通知投稿時点での許可状態を確定させるため。拒否でも再生は継続
+     *  （registry: NotificationDenied）。 */
+    private fun beginSession(url: String) {
+        if (!NotificationPermission.shouldRequest(this)) {
+            startSession(url)
+            return
+        }
+        pendingPlayUrl = url
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            NotificationPermission.REQUEST_CODE,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NotificationPermission.REQUEST_CODE) return
+        val url = pendingPlayUrl
+        pendingPlayUrl = null
+        // 許可・拒否かかわらず開始する（registry: 拒否でも再生継続）
+        if (url != null) startSession(url)
+    }
+
+    /** 検証済み URL を読み上げサービスへ引き継ぐ（[retry] / ShareActivity と同じ経路・Q13）。
+     *  画面がフォアグラウンドのため startForegroundService は Android 12+ でも許可される。 */
+    private fun startSession(url: String) {
+        startForegroundService(
+            Intent(this, ReadabilityService::class.java).apply {
+                putExtra(ReadabilityService.EXTRA_URL, url)
+            },
+        )
+    }
+
+    /** 不正 URL の stateView 文言（ShareActivity の showError と同内容・入力欄脈絡の EMPTY のみ異なる）。 */
+    private fun invalidUrlMessage(reason: InvalidUrlReason): String = when (reason) {
+        InvalidUrlReason.EMPTY -> "URL を入力してください。"
+        InvalidUrlReason.NOT_HTTP -> "http/https の URL として認識できませんでした。"
+        InvalidUrlReason.TOO_LONG ->
+            "URL が長すぎます（上限 ${UrlValidator.MAX_URL_LENGTH} 文字）。"
+        InvalidUrlReason.MALFORMED -> "URL として解析できませんでした。"
     }
 
     /** 再生/一時停止のトグル。現状態に応じて service へ転送する。 */
@@ -143,9 +240,9 @@ class MainActivity : Activity() {
         c.setSpeed(nextSpeed(lastState?.speed ?: DEFAULT_SPEED))
     }
 
-    /** 再試行: 失敗した URL で service を再起動する（FAILED 時のみ retryUrl を持つ）。 */
+    /** 再試行: 失敗した URL で service を再起動する（FAILED 時のみ sourceUrl を持つ）。 */
     private fun retry() {
-        val url = lastState?.retryUrl ?: return
+        val url = lastState?.sourceUrl ?: return
         startForegroundService(
             Intent(this, ReadabilityService::class.java).apply {
                 putExtra(ReadabilityService.EXTRA_URL, url)
@@ -156,7 +253,7 @@ class MainActivity : Activity() {
     /** 反応型入口（PR②）: 失敗ページの URL を事前入力してログイン画面を開く。
      *  ログイン後は「再試行」で cookie 付きヘッドレス再読込→成功（PLAN ログイン後トリガー）。 */
     private fun openLoginWithRetryUrl() {
-        val url = lastState?.retryUrl
+        val url = lastState?.sourceUrl
         val intent = Intent(this, LoginWebViewActivity::class.java)
         if (url != null) intent.putExtra(LoginWebViewActivity.EXTRA_URL, url)
         startActivity(intent)
@@ -179,7 +276,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val IDLE_HINT = "他アプリから URL を共有すると、本文を読み上げます。"
+        const val IDLE_HINT = "URL を入力するか、他アプリから共有すると、本文を読み上げます。"
         const val DEFAULT_SPEED = 1.0f
 
         /** 速度の段階（CEO #7: 0.75x〜2x）。tap で循環切り替え。 */
