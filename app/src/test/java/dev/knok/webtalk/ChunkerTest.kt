@@ -18,11 +18,17 @@ class ChunkerTest {
     }
 
     @Test
-    fun sentencesArePackedUpToMax() {
+    fun eachSentenceIsItsOwnChunk() {
+        val text = "一文目です。二文目です。三文目です。"
+        assertEquals(listOf("一文目です。", "二文目です。", "三文目です。"), Chunker.chunk(text))
+    }
+
+    @Test
+    fun longTextSplitsIntoSentences() {
         val sentence = "あ" + "い" + "う" // 3字
         val text = List(1000) { "$sentence。" }.joinToString("") // 4000字
         val chunks = Chunker.chunk(text)
-        assertTrue(chunks.size >= 1)
+        assertEquals(1000, chunks.size) // 文 1 チャンク（パッキングしない）
         chunks.forEach { assertTrue(it.length <= Chunker.MAX_CHUNK_CHARS) }
         assertEquals(text, chunks.joinToString(""))
     }
