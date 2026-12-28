@@ -1,125 +1,193 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 読み上げ再生画面（T7 / PR B2・コントロール付き）。framework Views のみ。 -->
+<!-- 読み上げ再生画面（T7 / PR B2＋grilling 2026-12）: 上 1/3 プレイヤー UI / 下 2/3 埋め込み WebView。
+     framework Views のみ。比率は後で調整想定（grilling Q4）。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="32dp">
+    android:orientation="vertical">
 
-    <!-- URL 直接入力（grilling Q1/Q5/Q11/Q12/Q17）: 常時表示・横スクロールのフル URL 表示。
-         IME「Go」と「読む」は同義（D20）。ログイン画面の urlInput と同じパターン。 -->
+    <!-- 上 1/3: プレイヤー UI（はみ出し時スクロール） -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp">
+
+            <!-- URL 直接入力（grilling Q1/Q5/Q11/Q12/Q17）: 常時表示・横スクロールのフル URL 表示。
+                 IME「Go」と「読む」は同義（D20）。ログイン画面の urlInput と同じパターン。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/urlInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="URL を入力"
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri"
+                    android:maxLines="1" />
+
+                <Button
+                    android:id="@+id/playButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="読む" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/headline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                tools:text="Understanding Webtalk" />
+
+            <TextView
+                android:id="@+id/state"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center"
+                android:textSize="16sp"
+                tools:text="読み込み中…" />
+
+            <!-- 再生位置 slider（ADR-0004）: チャンク index にマップ。chunk 開始時に progress 更新、
+                 ドラッグで seek。totalChunks > 0 のときだけ表示。 -->
+            <SeekBar
+                android:id="@+id/seekBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <!-- コントロールの表示/非表示は render が状態に応じて切り替える（初期は非表示）。
+                 再生/一時停止・速度のラベルは動的に設定（render の setText）、再試行のみ固定。 -->
+            <Button
+                android:id="@+id/playPause"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="28dp"
+                android:visibility="gone"
+                tools:text="一時停止" />
+
+            <Button
+                android:id="@+id/speed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="12dp"
+                android:visibility="gone"
+                tools:text="速度 1.0x" />
+
+            <Button
+                android:id="@+id/retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="12dp"
+                android:text="再試行"
+                android:visibility="gone" />
+
+            <!-- ログイン促し（PR② / ADR-0003）: FAILED かつ抽出空のときだけ表示。
+                 「ログインが必要かもしれません」＋SSO 非対応注記＋反応型入口（URL 事前入力）。 -->
+            <TextView
+                android:id="@+id/loginPrompt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:gravity="center"
+                android:text="ログインが必要かもしれません\nSSO（Google / Facebook / Apple）ログインは非対応です。メール＋パスワードのサービスでログインしてください。"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="14sp"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <Button
+                android:id="@+id/loginPromptButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:text="ログイン画面でこのページを開く"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <!-- 常設入口（PR①）: ログイン画面を開く（render で切替わらない・常時表示） -->
+            <Button
+                android:id="@+id/login"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="28dp"
+                android:text="ログイン画面を開く" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- 下 2/3: ナビ＋埋め込み WebView（grilling Q4/Q9/Q13・ADR-0005）。
+         sourceUrl 変化時のみ load（default CookieManager 共有・ヘッドレスと二重 load）。 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="24dp"
-        android:orientation="horizontal">
+        android:layout_height="0dp"
+        android:layout_weight="2"
+        android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/urlInput"
-            android:layout_width="0dp"
+        <!-- ナビ行: 戻る/進む/再読み込み＋「このページを読む」（WebView の currentUrl を新セッションで） -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="URL を入力"
-            android:imeOptions="actionGo"
-            android:inputType="textUri"
-            android:maxLines="1" />
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp">
 
-        <Button
-            android:id="@+id/playButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="読む" />
+            <Button
+                android:id="@+id/backButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="戻る" />
+
+            <Button
+                android:id="@+id/forwardButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:text="進む" />
+
+            <Button
+                android:id="@+id/reloadButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="再読み込み" />
+
+            <Button
+                android:id="@+id/readPageButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:text="このページを読む" />
+        </LinearLayout>
+
+        <WebView
+            android:id="@+id/embeddedWebView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/headline"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        tools:text="Understanding Webtalk" />
-
-    <TextView
-        android:id="@+id/state"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:gravity="center"
-        android:textSize="16sp"
-        tools:text="読み込み中…" />
-
-    <!-- 再生位置 slider（ADR-0004）: チャンク index にマップ。chunk 開始時にprogress 更新、
-         ドラッグで seek。totalChunks > 0 のときだけ表示。 -->
-    <SeekBar
-        android:id="@+id/seekBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:visibility="gone"
-        tools:visibility="visible" />
-
-    <!-- コントロールの表示/非表示は render が状態に応じて切り替える（初期は非表示）。
-         再生/一時停止・速度のラベルは動的に設定（render の setText）、再試行のみ固定。 -->
-    <Button
-        android:id="@+id/playPause"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="28dp"
-        android:visibility="gone"
-        tools:text="一時停止" />
-
-    <Button
-        android:id="@+id/speed"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:visibility="gone"
-        tools:text="速度 1.0x" />
-
-    <Button
-        android:id="@+id/retry"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:text="再試行"
-        android:visibility="gone" />
-
-    <!-- ログイン促し（PR② / ADR-0003）: FAILED かつ抽出空のときだけ表示。
-         「ログインが必要かもしれません」＋SSO 非対応注記＋反応型入口（URL 事前入力）。 -->
-    <TextView
-        android:id="@+id/loginPrompt"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="28dp"
-        android:gravity="center"
-        android:text="ログインが必要かもしれません\nSSO（Google / Facebook / Apple）ログインは非対応です。メール＋パスワードのサービスでログインしてください。"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="14sp"
-        android:visibility="gone"
-        tools:visibility="visible" />
-
-    <Button
-        android:id="@+id/loginPromptButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="8dp"
-        android:text="ログイン画面でこのページを開く"
-        android:visibility="gone"
-        tools:visibility="visible" />
-
-    <!-- 常設入口（PR①）: ログイン画面を開く（render で切替わらない・常時表示） -->
-    <Button
-        android:id="@+id/login"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="28dp"
-        android:text="ログイン画面を開く" />
 </LinearLayout>

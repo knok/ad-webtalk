@@ -6,11 +6,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.http.SslError
 import android.os.Bundle
 import android.os.IBinder
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.webkit.SslErrorHandler
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.SeekBar
@@ -27,6 +32,11 @@ import android.widget.TextView
  * [ReadabilityService] を直接起動する（ShareActivity 経由にしない・Q2）。
  * 再生中の読み上げ元 URL（[PlayerState.sourceUrl]）も入力欄へ反映する
  * （Q9: hasFocus ガード＋null/空スキップ・D17）。
+ *
+ * 埋め込み WebView（grilling 2026-12 要望③④ / ADR-0005）: 下 2/3 に可視 WebView。
+ * sourceUrl 変化時のみ load（default CookieManager 共有・ヘッドレスと二重 load）。
+ * ナビ（戻る/進む/再読み込み）＋「このページを読む」で currentUrl を**新セッション**として
+ * 読み上げる（ページネーション対応・Q8=a）。
  *
  * bind は [android.content.Context.BIND_AUTO_CREATE]: セッションが動いていなくても service を
  * 生成し IDLE 状態を表示する。audio focus はセッション開始時（[MediaControllerBridge.showLoading]）
@@ -51,6 +61,16 @@ class MainActivity : Activity() {
 
     private var controller: PlayerController? = null
     private var connection: ServiceConnection? = null
+
+    /** 埋め込み WebView（ADR-0005）とナビ。 */
+    private lateinit var embeddedWebView: WebView
+    private lateinit var backButton: Button
+    private lateinit var forwardButton: Button
+    private lateinit var reloadButton: Button
+    private lateinit var readPageButton: Button
+
+    /** 埋め込み WebView に load 済みの URL（再 load 抑止用・Q13）。 */
+    private var lastLoadedUrl: String? = null
 
     /** 許可結果待ちの検証済み URL（同一インスタンス内のみ。ShareActivity と同型・D19）。 */
     private var pendingPlayUrl: String? = null
@@ -116,6 +136,49 @@ class MainActivity : Activity() {
         // 常設入口（PR① / ADR-0003）: ログイン画面を開く（前受けログイン）
         findViewById<Button>(R.id.login).setOnClickListener {
             startActivity(Intent(this, LoginWebViewActivity::class.java))
+        }
+
+        // 埋め込み WebView＋ナビ（ADR-0005）
+        embeddedWebView = findViewById(R.id.embeddedWebView)
+        backButton = findViewById(R.id.backButton)
+        forwardButton = findViewById(R.id.forwardButton)
+        reloadButton = findViewById(R.id.reloadButton)
+        readPageButton = findViewById(R.id.readPageButton)
+        embeddedWebView.settings.javaScriptEnabled = true
+        embeddedWebView.settings.domStorageEnabled = true
+        embeddedWebView.settings.safeBrowsingEnabled = true
+
+        // セキュリティ強化: file:// / content:// へのアクセスを無効化（API 26-29 はデフォルト許可）
+        @Suppress("DEPRECATION") // API 30+ は非推奨だが 26-29 の既定上書きに必要
+        embeddedWebView.settings.allowFileAccess = false
+
+        @Suppress("DEPRECATION")
+        embeddedWebView.settings.allowContentAccess = false
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(embeddedWebView, true)
+        embeddedWebView.webViewClient = object : WebViewClient() {
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                updateNavButtons()
+            }
+
+            override fun onReceivedSslError(
+                view: WebView,
+                handler: SslErrorHandler,
+                error: SslError,
+            ) {
+                // SSL エラーを黙って通過させない（LoginWebViewActivity と同じ姿勢）
+                handler.cancel()
+                Log.w(TAG, "SSL error cancelled: host=${UrlValidator.hostOf(error.url)}")
+            }
+        }
+        backButton.setOnClickListener { embeddedWebView.goBack() }
+        forwardButton.setOnClickListener { embeddedWebView.goForward() }
+        reloadButton.setOnClickListener { embeddedWebView.reload() }
+
+        // 「このページを読む」: WebView の currentUrl を新セッションとして読み上げ（Q8=a）
+        readPageButton.setOnClickListener {
+            val url = embeddedWebView.url
+            if (url != null) startSession(url)
         }
 
         // bind 完了までの間も空画面に見せない（IDLE のヒントを初期表示）
@@ -195,7 +258,20 @@ class MainActivity : Activity() {
             if (!seeking) {
                 seekBar.progress = state.position.coerceIn(0, seekBar.max)
             }
+
+            // 埋め込み WebView（Q5/Q13）: sourceUrl 変化時のみ load（再 bind 即時同期含む
+            // 再 load を防ぐ）。cookie は default CookieManager 共有（ADR-0003 経路）。
+            if (!source.isNullOrEmpty() && source != lastLoadedUrl) {
+                lastLoadedUrl = source
+                embeddedWebView.loadUrl(source)
+            }
         }
+    }
+
+    /** ナビ行の enable 切替（戻る/進む・LoginWebViewActivity と同じ）。 */
+    private fun updateNavButtons() {
+        backButton.isEnabled = embeddedWebView.canGoBack()
+        forwardButton.isEnabled = embeddedWebView.canGoForward()
     }
 
     /** 「読む」/ IME「Go」（Q2/Q3/Q13/Q14）: 入力欄の URL を検証して service を起動する。
@@ -304,6 +380,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val TAG = "WebtalkMain"
         const val IDLE_HINT = "URL を入力するか、他アプリから共有すると、本文を読み上げます。"
         const val DEFAULT_SPEED = 1.0f
 
