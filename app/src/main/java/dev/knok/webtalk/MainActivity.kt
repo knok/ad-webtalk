@@ -12,7 +12,9 @@ import android.os.IBinder
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -154,7 +156,7 @@ class MainActivity : Activity() {
 
         @Suppress("DEPRECATION")
         embeddedWebView.settings.allowContentAccess = false
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(embeddedWebView, true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(embeddedWebView, true)
         embeddedWebView.webViewClient = object : WebViewClient() {
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -175,10 +177,16 @@ class MainActivity : Activity() {
         forwardButton.setOnClickListener { embeddedWebView.goForward() }
         reloadButton.setOnClickListener { embeddedWebView.reload() }
 
-        // 「このページを読む」: WebView の currentUrl を新セッションとして読み上げ（Q8=a）
+        // 「このページを読む」: WebView の currentUrl を新セッションとして読み上げ（Q8=a）。
+        // UrlValidator 経由（playUrl と同型）: about:blank 等の非 http 生 URL が service へ
+        // 渡るのを防ぐ（新規起動直後の押下 — PR #34 レビュー P2）。
         readPageButton.setOnClickListener {
             val url = embeddedWebView.url
-            if (url != null) startSession(url)
+            if (url == null) return@setOnClickListener
+            when (val result = UrlValidator.validate(url)) {
+                is UrlValidation.Valid -> beginSession(result.url)
+                is UrlValidation.Invalid -> stateView.setText(invalidUrlMessage(result.reason))
+            }
         }
 
         // bind 完了までの間も空画面に見せない（IDLE のヒントを初期表示）
@@ -193,6 +201,29 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         unbindPlayer()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // 埋め込み WebView の JS/timer/アニメーションを停止（PR #34 レビュー P2）。
+        // cookie は pause/destroy 時 flush（LoginWebViewActivity と同型）。
+        embeddedWebView.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        embeddedWebView.onResume()
+    }
+
+    override fun onDestroy() {
+        CookieManager.getInstance().flush()
+        // リーク防止: 親から外して destroy（WebView は activity context＋描画ページを
+        // 保持する — 回転ごとのリーク防衛。saveState/restoreState は省略: 回転後は
+        // render 路が sourceUrl を再 load するため restore 直後に上書きされる）。
+        (embeddedWebView.parent as? ViewGroup)?.removeView(embeddedWebView)
+        embeddedWebView.destroy()
+        super.onDestroy()
     }
 
     private fun bindPlayer() {
