@@ -24,6 +24,9 @@ class TextToSpeechEngine(private val context: Context) {
     /** 発話終了通知。[speak] に渡した utteranceId がそのまま返る（失敗時 success=false）。 */
     var onUtteranceEnd: ((utteranceId: String, success: Boolean) -> Unit)? = null
 
+    /** 発話開始通知（ADR-0004: slider 位置追跡）。[speak] に渡した utteranceId がそのまま返る。 */
+    var onUtteranceStart: ((utteranceId: String) -> Unit)? = null
+
     /** 終了済と通知した utteranceId の集合。
      *  同一失敗で onError の両オーバーロードを発火するエンジンがあるため、ID 単位で重複排除する
      *  （二重加算による早期セッション終了の防止 — PR #6 レビュー P3）。 */
@@ -92,7 +95,7 @@ class TextToSpeechEngine(private val context: Context) {
         }
 
         override fun onStart(utteranceId: String?) {
-            // 未使用（終了通知のみ必要）
+            if (gen == generation) onUtteranceStart?.invoke(utteranceId.orEmpty())
         }
 
         override fun onDone(utteranceId: String?) = report(utteranceId, true)

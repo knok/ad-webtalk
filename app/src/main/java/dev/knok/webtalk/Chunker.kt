@@ -4,10 +4,15 @@ package dev.knok.webtalk
  * 読み上げテキストを TTS が処理できるサイズに分割する。
  *
  * 文境界（。！？!\n）でまず文に分割し、[maxChars] まで貪欲に詰める。
- * 単文が maxChars を超える場合のみ文末強制的に分割する（Plan T5 の maxN=4000字[estimated]）。
+ * 単文が maxChars を超える場合のみ文末強制的に分割する。
+ *
+ * maxChars は TTS エンジン制限（speak 1 回 ~4000 字）だけでなく、**再開/seek の粒度**
+ * としても選ぶ（ADR-0004）。旧 4000 字では通常記事がチャンク 1 個になり、
+ * 一時停止後の再開＝最初からだった。500 字（文パッキング）で文頭粒度の再開と
+ * slider seek を成立させる。
  */
 object Chunker {
-    const val MAX_CHUNK_CHARS = 4_000
+    const val MAX_CHUNK_CHARS = 500
 
     private val sentenceEnders = charArrayOf('。', '！', '？', '!', '?', '\n')
 

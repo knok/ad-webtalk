@@ -51,6 +51,16 @@
         android:textSize="16sp"
         tools:text="読み込み中…" />
 
+    <!-- 再生位置 slider（ADR-0004）: チャンク index にマップ。chunk 開始時にprogress 更新、
+         ドラッグで seek。totalChunks > 0 のときだけ表示。 -->
+    <SeekBar
+        android:id="@+id/seekBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
     <!-- コントロールの表示/非表示は render が状態に応じて切り替える（初期は非表示）。
          再生/一時停止・速度のラベルは動的に設定（render の setText）、再試行のみ固定。 -->
     <Button
