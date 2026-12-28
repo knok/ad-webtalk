@@ -9,7 +9,9 @@ import android.widget.TextView
 /**
  * 共有エントリポイント: 他アプリから共有された URL（ACTION_SEND / ACTION_VIEW）を受け取り検証する。
  *
- * 有効な URL は [ReadabilityService]（読み上げフォアグラウンドサービス）へ引き継ぐ。
+ * 有効な URL は [ReadabilityService]（読み上げフォアグラウンドサービス）へ引き継ぎ、
+ * プレイヤー画面（[MainActivity]）へ着地する（grilling Q3: 共有後も Webtalk が
+ * アクティブなまま。抽出失敗多く、その場で「再試行」できる）。
  * 無効な URL はエラー状態を表示し、黙って破棄しない（Q11）。
  */
 class ShareActivity : Activity() {
@@ -58,15 +60,17 @@ class ShareActivity : Activity() {
         if (url != null) startService(url)
     }
 
-    /** 検証済み URL を読み上げサービスへ引き継ぐ。
+    /** 検証済み URL を読み上げサービスへ引き継いでプレイヤー画面へ着地する（Q3）。
      *  ShareActivity は表示中なので startForegroundService は Android 12+ でも許可される
-     *  （framework API、minSdk 26 で充足）。 */
+     *  （framework API、minSdk 26 で充足）。
+     *  着地後は ShareActivity を finish するため、戻るときの 1 つ前は共有元アプリ。 */
     private fun startService(url: String) {
         startForegroundService(
             Intent(this, ReadabilityService::class.java).apply {
                 putExtra(ReadabilityService.EXTRA_URL, url)
             },
         )
+        startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 

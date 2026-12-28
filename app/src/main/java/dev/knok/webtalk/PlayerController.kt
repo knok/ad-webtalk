@@ -17,6 +17,10 @@ data class PlayerState(
     val sourceUrl: String? = null,
     val speed: Float = 1.0f,
     val suggestLogin: Boolean = false,
+    /** 読み上げ中のチャンク index（slider の現在位置）。0 始まり・不明時は 0。 */
+    val position: Int = 0,
+    /** チャンク総数（slider の max = totalChunks - 1）。0 は不明/IDLE。 */
+    val totalChunks: Int = 0,
 )
 
 /** 再生状態リスナー。service の状態変化時に main thread で呼ばれる。 */
@@ -38,4 +42,9 @@ interface PlayerController {
     fun play()
     fun pause()
     fun setSpeed(speed: Float)
+
+    /** 指定チャンク index へ移動する（slider seek）。
+     *  PLAYING 中なら即そのチャンクから再開、PAUSED 中なら位置のみ更新
+     *  （再生押下でその位置から）。 */
+    fun seek(index: Int)
 }

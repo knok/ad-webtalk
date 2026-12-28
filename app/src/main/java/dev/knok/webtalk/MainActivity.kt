@@ -13,6 +13,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.SeekBar
 import android.widget.TextView
 
 /**
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var stateView: TextView
     private lateinit var urlInputView: EditText
     private lateinit var playButton: Button
+    private lateinit var seekBar: SeekBar
     private lateinit var playPauseButton: Button
     private lateinit var speedButton: Button
     private lateinit var retryButton: Button
@@ -52,6 +54,9 @@ class MainActivity : Activity() {
 
     /** 許可結果待ちの検証済み URL（同一インスタンス内のみ。ShareActivity と同型・D19）。 */
     private var pendingPlayUrl: String? = null
+
+    /** slider をドラッグ中か（render の progress 上書き抑止・ADR-0004）。 */
+    private var seeking = false
 
     /** 直近の状態（読み上げ元 URL・現速度の保持用。service が単一情報源、ここは表示キャッシュ）。 */
     private var lastState: PlayerState? = null
@@ -66,6 +71,7 @@ class MainActivity : Activity() {
         stateView = findViewById(R.id.state)
         urlInputView = findViewById(R.id.urlInput)
         playButton = findViewById(R.id.playButton)
+        seekBar = findViewById(R.id.seekBar)
         playPauseButton = findViewById(R.id.playPause)
         speedButton = findViewById(R.id.speed)
         retryButton = findViewById(R.id.retry)
@@ -90,6 +96,19 @@ class MainActivity : Activity() {
         playPauseButton.setOnClickListener { togglePlayPause() }
         speedButton.setOnClickListener { cycleSpeed() }
         retryButton.setOnClickListener { retry() }
+
+        // slider seek（ADR-0004）: ドラッグ終了で service へ転送
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {}
+            override fun onStartTrackingTouch(bar: SeekBar) {
+                seeking = true
+            }
+
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                seeking = false
+                controller?.seek(bar.progress)
+            }
+        })
 
         // 反応型入口（PR② / ADR-0003）: 失敗ページの URL を事前入力してログイン画面を開く
         loginPromptButton.setOnClickListener { openLoginWithRetryUrl() }
@@ -166,6 +185,15 @@ class MainActivity : Activity() {
             val source = state.sourceUrl
             if (!source.isNullOrEmpty() && !urlInputView.hasFocus()) {
                 urlInputView.setText(source)
+            }
+
+            // slider（ADR-0004）: totalChunks > 0 のときだけ表示・progress は position。
+            // ドラッグ中は render の上書き抑止（onStopTrackingTouch で seek する）。
+            val total = state.totalChunks
+            seekBar.visibility = if (total > 0) View.VISIBLE else View.GONE
+            seekBar.max = (total - 1).coerceAtLeast(0)
+            if (!seeking) {
+                seekBar.progress = state.position.coerceIn(0, seekBar.max)
             }
         }
     }

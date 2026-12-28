@@ -65,6 +65,9 @@ class ReadabilityService : Service() {
     /** 読み上げ開始（バースト）ごとにインクリメント。utteranceId に含め enqueue 単位で一意にする。 */
     private var speakAttempt = 0
 
+    /** 読み上げ中（直近開始）のチャンク index（ADR-0004: slider position の単一情報源）。 */
+    private var currentChunk = 0
+
     /** 読み込み中の一時停止で保留されたチャンク（再生ボタンで開始）。 */
     private var pendingChunks: List<String>? = null
 
@@ -122,6 +125,7 @@ class ReadabilityService : Service() {
             initCont = null
         }
         tts.onUtteranceEnd = { utteranceId, success -> onUtteranceEnd(utteranceId, success) }
+        tts.onUtteranceStart = { utteranceId -> onUtteranceStart(utteranceId) }
         tts.initialize()
     }
 
@@ -146,6 +150,7 @@ class ReadabilityService : Service() {
         chunks = emptyList()
         resumeIndex = 0
         endedSinceResume = 0
+        currentChunk = 0
         paused = false
         pausedByFocusLoss = false
         speakAttempt = 0
@@ -232,6 +237,7 @@ class ReadabilityService : Service() {
     /** chunks[from..] を TTS キューに積んで読み上げ開始する。 */
     private fun startSpeaking(gen: Int, from: Int) {
         resumeIndex = from
+        currentChunk = from
         endedSinceResume = 0
         speakAttempt++
         for (index in from until chunks.size) {
@@ -249,6 +255,16 @@ class ReadabilityService : Service() {
         }
     }
 
+    /** チャンク開始（ADR-0004: slider position 追跡）。 */
+    private fun onUtteranceStart(utteranceId: String) {
+        if (!utteranceId.startsWith("chunk-$generation-")) return
+        if (!sessionActive || paused) return
+        val index = utteranceId.substringAfterLast('-').toIntOrNull() ?: return
+        if (index == currentChunk) return
+        currentChunk = index
+        notifyStateChange()
+    }
+
     /**
      * チャンク終了。全チャンク終了で読み上げ終了 → サービス終了。
      * 自然エラーも終了として数える（壊れたチャンクを飛ばしてハングを防ぐ）。
@@ -257,6 +273,10 @@ class ReadabilityService : Service() {
         // 旧世代のコールバック、および stop() キャンセル後の遅延通知（一時停止後）は無視する
         if (!utteranceId.startsWith("chunk-$generation-")) return
         if (!sessionActive || paused) return
+        // stop()/seek() 後の旧 attempt の遅延通知も無視する（speakAttempt 不一致 —
+        // pause→play 競合と seek 後の endedSinceResume ずらし防止）
+        val attempt = utteranceId.removePrefix("chunk-$generation-").substringBefore('-').toIntOrNull()
+        if (attempt != null && attempt != speakAttempt) return
         if (!success) {
             // TtsSynthError: 該当チャンクをスキップ＋ログ（1回再試行は TODOS —
             // キュー順序を保つ再試行設計が未確定のため v1 はスキップ）
@@ -299,6 +319,26 @@ class ReadabilityService : Service() {
         tts.stop()
         uiState = PlayerUiState.PAUSED
         bridge.setPlaying(false)
+        notifyStateChange()
+    }
+
+    /** slider seek（ADR-0004）: 指定チャンクへ移動。
+     *  PLAYING 中なら stop → 即そのチャンクから再開、PAUSED 中なら位置のみ更新。 */
+    private fun seek(index: Int) {
+        if (!sessionActive) return
+        val target = index.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+        val wasPlaying = !paused
+        paused = true // stop() の遅延コールバックを latch で捨てる（pause() と同型）
+        resumeIndex = target
+        endedSinceResume = 0
+        currentChunk = target
+        tts.stop()
+        if (wasPlaying) {
+            paused = false
+            bridge.setPlaying(true)
+            startSpeaking(generation, target)
+        }
+        uiState = if (wasPlaying) PlayerUiState.PLAYING else PlayerUiState.PAUSED
         notifyStateChange()
     }
 
@@ -376,6 +416,10 @@ class ReadabilityService : Service() {
                 notifyStateChange()
             }
         }
+
+        override fun seek(index: Int) {
+            mainHandler.post { this@ReadabilityService.seek(index) }
+        }
     }
 
     /** 現状態のスナップショット（単一情報源は service のフィールド）。 */
@@ -386,12 +430,14 @@ class ReadabilityService : Service() {
         sourceUrl = lastUrl,
         speed = tts.speed(),
         suggestLogin = suggestLogin,
+        position = currentChunk,
+        totalChunks = chunks.size,
     )
 
     /** 状態変化をリスナーへ通知（main thread。反復中の変更を避けるため toList）。 */
     private fun notifyStateChange() {
         val state = currentState()
-        Log.d(TAG, "player state: ${state.uiState}")
+        Log.d(TAG, "player state: ${state.uiState} pos=${state.position}/${state.totalChunks}")
         stateListeners.toList().forEach { it.onStateChanged(state) }
     }
 
