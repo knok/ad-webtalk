@@ -3,13 +3,15 @@ package dev.knok.webtalk
 /**
  * 読み上げテキストを TTS が処理できるサイズに分割する。
  *
- * 文境界（。！？!\n）でまず文に分割し、[maxChars] まで貪欲に詰める。
- * 単文が maxChars を超える場合のみ文末強制的に分割する。
+ * 文境界（。！？!\n）で文に分割し、**文 1 つ = チャンク 1 つ**とする。
+ * 単文が [MAX_CHUNK_CHARS] を超える場合のみ文末強制的に分割する。
  *
- * maxChars は TTS エンジン制限（speak 1 回 ~4000 字）だけでなく、**再開/seek の粒度**
- * としても選ぶ（ADR-0004）。旧 4000 字では通常記事がチャンク 1 個になり、
- * 一時停止後の再開＝最初からだった。500 字（文パッキング）で文頭粒度の再開と
- * slider seek を成立させる。
+ * 粒度は TTS エンジン制限（speak 1 回 ~4000 字）だけでなく、**再開/seek の粒度**
+ * として選ぶ（ADR-0004）。文 1 チャンクなので一時停止後の再開＝文頭から
+ * （ドリフト ≤ 1 文）、slider seek も文粒度で効く。
+ *
+ * 経緯（4000 字 → 500 字パッキング → 文 1 チャンクの各段階と、実機検証で検出した
+ * pack 境界再開問題／短ページ 1 チャンクによる slider 不動）は ADR-0004 追記を参照。
  */
 object Chunker {
     const val MAX_CHUNK_CHARS = 500
@@ -19,27 +21,14 @@ object Chunker {
     fun chunk(text: String): List<String> {
         if (text.isBlank()) return emptyList()
         val chunks = mutableListOf<String>()
-        val current = StringBuilder()
         for (sentence in splitSentences(text)) {
             if (sentence.length > MAX_CHUNK_CHARS) {
-                flush(current, chunks)
                 chunks += hardSplit(sentence)
-                continue
+            } else {
+                chunks += sentence
             }
-            if (current.length + sentence.length > MAX_CHUNK_CHARS) {
-                flush(current, chunks)
-            }
-            current.append(sentence)
         }
-        flush(current, chunks)
         return chunks
-    }
-
-    private fun flush(sb: StringBuilder, out: MutableList<String>) {
-        if (sb.isNotEmpty()) {
-            out += sb.toString()
-            sb.setLength(0)
-        }
     }
 
     private fun splitSentences(text: String): List<String> {
