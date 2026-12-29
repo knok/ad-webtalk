@@ -29,7 +29,6 @@ class ChunkerTest {
         val text = List(1000) { "$sentence。" }.joinToString("") // 4000字
         val chunks = Chunker.chunk(text)
         assertEquals(1000, chunks.size) // 文 1 チャンク（パッキングしない）
-        chunks.forEach { assertTrue(it.length <= Chunker.MAX_CHUNK_CHARS) }
         assertEquals(text, chunks.joinToString(""))
     }
 

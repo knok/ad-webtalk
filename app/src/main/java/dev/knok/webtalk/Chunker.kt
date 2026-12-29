@@ -10,11 +10,8 @@ package dev.knok.webtalk
  * として選ぶ（ADR-0004）。文 1 チャンクなので一時停止後の再開＝文頭から
  * （ドリフト ≤ 1 文）、slider seek も文粒度で効く。
  *
- * 経緯: 旧 4000 字では通常記事がチャンク 1 個で再開＝最初からだった。500 字への
- * 縮小＋文パッキングで改善したが、パッキングのため再開は pack 境界（最大 500 字奥）
- * となり 1 チャンク ≈ 85 秒。chunk 0 途中での再開＝実質「最初から」で、116 字の
- * 短いページは 1 チャンク止まりで slider が動かなかった（実機検証で検出）。
- * 文 1 チャンクにより ADR-0004 が言う「文頭粒度の再開」を真実現する。
+ * 経緯（4000 字 → 500 字パッキング → 文 1 チャンクの各段階と、実機検証で検出した
+ * pack 境界再開問題／短ページ 1 チャンクによる slider 不動）は ADR-0004 追記を参照。
  */
 object Chunker {
     const val MAX_CHUNK_CHARS = 500
@@ -25,8 +22,6 @@ object Chunker {
         if (text.isBlank()) return emptyList()
         val chunks = mutableListOf<String>()
         for (sentence in splitSentences(text)) {
-            // 文 1 つ = チャンク 1 つ（文頭粒度の再開／slider seek — ADR-0004）。
-            // 超長文のみ文末強制分割する。
             if (sentence.length > MAX_CHUNK_CHARS) {
                 chunks += hardSplit(sentence)
             } else {
